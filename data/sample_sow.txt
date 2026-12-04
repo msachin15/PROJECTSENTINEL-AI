@@ -1,0 +1,57 @@
+--- PAGE 1 ---
+STATEMENT OF WORK
+
+Project Name: SharePoint Online Migration
+Client: Contoso Healthcare
+Provider: Northwind Microsoft Consulting (fictional)
+
+This document is a fictional agreement used to demonstrate ProjectSentinel AI. It does not describe a real client or a real contract.
+
+## Project Objectives
+
+- Migrate SharePoint document libraries to SharePoint Online.
+- Configure permissions and metadata for the migrated libraries.
+- Preserve document version history.
+- Complete user acceptance testing and production deployment.
+
+This Statement of Work describes the only work authorised for the SharePoint Online Migration.
+
+--- PAGE 2 ---
+## Included Deliverables
+
+1. Migrate existing SharePoint document libraries from the Contoso Healthcare on-premises environment to SharePoint Online.
+2. Configure document permissions so that library access matches the approved Contoso security groups.
+3. Configure metadata columns required for the migrated document libraries.
+4. Preserve document version history for files included in the migration.
+5. Conduct User Acceptance Testing (UAT) of the migrated SharePoint environment.
+6. Deploy the migrated environment to the production tenant after UAT acceptance.
+
+--- PAGE 3 ---
+## Explicit Exclusions
+
+- Business intelligence dashboards, Power BI reports, and integrations with human resources or attendance systems are excluded from this Statement of Work.
+
+## Assumptions
+
+- Contoso Healthcare will provide repository access and a test tenant before migration starts.
+- Source libraries remain read-only during the production cutover window.
+- No custom application development is included unless it is listed as a deliverable.
+
+## Project Constraints
+
+- Delivery uses Monday to Friday working days.
+- The production deployment cannot start before User Acceptance Testing is accepted.
+
+--- PAGE 4 ---
+## Acceptance Criteria
+
+- Migrated libraries are accessible to the approved security groups.
+- Metadata columns agreed in the deliverables are present.
+- Version history is available for migrated files.
+- UAT is completed and accepted before production deployment.
+
+## Change Control
+
+- Any work that is not listed in the included deliverables, or that is listed as an exclusion, requires a written Change Request before it can be accepted.
+
+End of Statement of Work.

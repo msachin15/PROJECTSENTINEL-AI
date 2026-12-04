@@ -1,0 +1,7 @@
+task_id,task_name,duration_days,predecessors,owner,status
+T1,Project Discovery,2,,Rahul,Completed
+T2,Tenant Architecture,3,T1,Ankit,Completed
+T3,SharePoint Configuration,4,T2,Rohan,Completed
+T4,Document Migration,5,T3,Priya,In Progress
+T5,User Acceptance Testing,3,T4,Team,Not Started
+T6,Production Deployment,1,T5,Rahul,Not Started
