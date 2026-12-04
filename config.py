@@ -26,7 +26,6 @@ class Settings:
     groq_api_key: str
     groq_model: str
     groq_fallback_model: str
-    demo_mode: bool
     reasoning_effort: str
     timeout_seconds: float
     max_retries: int
@@ -157,7 +156,6 @@ def get_settings() -> Settings:
             )
             or "openai/gpt-oss-20b"
         ).strip(),
-        demo_mode=_as_bool(_pick("DEMO_MODE", app.get("demo_mode"), False), False),
         reasoning_effort=reasoning,
         timeout_seconds=_as_float(
             _pick("GROQ_TIMEOUT_SECONDS", groq.get("timeout_seconds"), 90.0),

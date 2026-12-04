@@ -79,7 +79,7 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Edit the TOML `.env` file and set `groq.api_key` if you want live analysis. Leave `demo_mode` off in the file. You can turn Demo Mode on in the sidebar without a key.
+Edit the TOML `.env` file and set `groq.api_key`. Live ScopeGuard and CascadeGuard analysis require a key.
 
 Model names are configuration, not constants scattered through the code:
 
@@ -121,19 +121,15 @@ The tests mock or bypass Groq. They do not need an API key. The schedule test ch
 7. The proposed duration is 25 working days, finishing on 4 December 2026. The driving critical path runs through the new dashboard tasks into UAT and deployment.
 8. Open Change Register to filter the request and download the impact workbook.
 
-For a live audience, follow `docs/demo_script.md`. Turn on **Demo mode** if you cannot call Groq. The banner states that the responses are simulated.
+For a live audience, follow `docs/demo_script.md`. Make sure `groq.api_key` is set before the walkthrough.
 
-## What Demo Mode is
-
-Demo Mode does not call Groq. It reads headings and lists from the uploaded text, classifies from the approved baseline, and writes mitigation text around the numbers the scheduler just produced. Every screen that shows a demo result says so. A record stores `"source": "demo"` or `"source": "groq"`, so a later report does not pretend a simulated draft was a live model call.
-
-Live mode is the same workflow with `GroqLLMClient`. Python still checks quotations and still calculates the schedule.
+Automated tests still exercise a deterministic offline path (`services/demo_engine.py` with `demo=True` on the agents). That path is not exposed in the Streamlit UI.
 
 ## Troubleshooting
 
 | What you see | What to do |
 |---|---|
-| No API key | Add `groq.api_key` in the TOML `.env` file, or enable Demo Mode. The key is never shown. |
+| No API key | Add `groq.api_key` in the TOML `.env` file. The key is never shown. |
 | HTTP 429 | The account is over its current limit. Wait and press the action again. The app does not keep retrying. |
 | Model unavailable | Check `groq.model`. Enable **Use fallback model** only if you want `groq.fallback_model`. |
 | Scanned PDF | The file has no text layer. Export a text PDF or use TXT. The app will not pretend it read the scan. |

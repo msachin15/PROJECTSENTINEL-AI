@@ -1,6 +1,6 @@
 # CEO demonstration script
 
-Aim for five to seven minutes. Use Demo Mode if the room network or the API quota is uncertain. Say that out loud. The banner already says the responses are simulated. If you have a key and quota, leave Demo Mode off and say the classification came back from Groq and was then checked against the file.
+Aim for five to seven minutes. Confirm `groq.api_key` is set before you start. Say that the classification came back from Groq and was then checked against the file.
 
 Have the app open on Overview before you start. The sample files are bundled, so you do not need to hunt through a folder.
 
@@ -54,8 +54,6 @@ Open Change Register. Show the request, the classification, and the impact of +7
 
 “The interface is Streamlit. The schedule maths is Python and NetworkX, not the model. The model is Groq, using GPT-OSS with strict JSON so we can validate the answer. PDF text is extracted locally. The database is SQLite. There is no paid hosting in this version.”
 
-If Demo Mode is on, add: “What you just saw used the deterministic demo path. The live path uses the same screens and the same checks, with Groq writing the first draft of the extraction and the classification.”
-
 ## 7. Benefits — about 30 seconds
 
 “We get a written reason before we say yes. We get a date movement we can explain. We keep the original agreement and the original schedule intact while we try alternatives. That is the difference between a chatbot transcript and a project record.”
@@ -83,7 +81,7 @@ Every quotation has to appear on the page it cites. If it does not, that item is
 No. The communication box is a draft. Sending it is a human action outside this app.
 
 **What happens if Groq is down or we are over the free limit?**
-The page tells you. Saved projects stay in the database. Demo Mode can walk the same story without a call, and it is labelled so we do not mix it up with a live review.
+The page tells you. Saved projects stay in the database. You can retry later or enable the fallback model in the sidebar if the primary model is unavailable.
 
 **Can we trust it on a real statement of work?**
 Use it as a first reading. A person still approves the baseline and types the effort. The sample on screen is fictional and was written so the exclusion is unambiguous.
@@ -92,4 +90,4 @@ Use it as a first reading. A person still approves the baseline and types the ef
 Because a fluent plan can hide a broken dependency. The graph either has a cycle or it does not. That check is boring and reliable, which is what we want under a delivery date.
 
 **What did it cost to run?**
-The demo can run with no API spend. A live extraction is one Groq request against a short agreement, plus one request to classify and one to draft. The schedule calculation does not call the model at all until you ask for mitigation wording.
+A live extraction is one Groq request against a short agreement, plus one request to classify and one to draft. The schedule calculation does not call the model at all until you ask for mitigation wording.

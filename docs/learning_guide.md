@@ -12,7 +12,7 @@ ScopeGuard’s job is: read an agreement, show what it found, wait for a person 
 
 CascadeGuard’s job is: check a schedule, keep that schedule, build a separate scenario, calculate both calendars, and explain the difference.
 
-The model is one step inside those jobs. If you removed Groq and left Demo Mode, the screens, the database, and the schedule maths would still run. That is deliberate. The maths and the audit trail should not disappear when the API is down.
+The model is one step inside those jobs. If you removed Groq, the screens, the database, and the schedule maths would still run for anything that does not need a draft. That is deliberate. The maths and the audit trail should not disappear when the API is down.
 
 ## 2. Why ScopeGuard is more than a chatbot
 
@@ -33,7 +33,7 @@ The risky question is “how many days do we slip?” A language model is bad at
 2. Reject duplicate ids, zero durations, missing predecessors, self-links, and cycles.
 3. Build a NetworkX graph.
 4. Run the forward pass and the backward pass in `calculate_schedule`.
-5. Only then, if you are not in Demo Mode, send the finished numbers to Groq and ask for options.
+5. Only then send the finished numbers to Groq and ask for options.
 6. Delete any sentence that claims a day saving the scheduler did not produce.
 
 You can change a duration and run step 4 again. The model is not asked to “update the plan” in prose.
@@ -90,7 +90,7 @@ A Pydantic model is a class that describes valid data. `ProjectScope` says a bas
 
 `model_validate` turns a dictionary into that class or raises. `model_dump` turns it back into a dictionary for SQLite. `extra="forbid"` means an unexpected key is an error rather than something we quietly ignore.
 
-The same models are used for demo results. Demo Mode does not get a free pass on shape.
+The same models are used for offline test results from `demo_engine`. That path does not get a free pass on shape.
 
 ## 8. How a PDF becomes pages
 
@@ -128,7 +128,7 @@ The setup page shows the original extraction in a collapsed table and an editabl
 
 ## 12. How a request is compared
 
-The live call receives three blocks: the approved baseline JSON, the client request, and the relevant pages. Demo Mode does not call the model. It looks for a two-word phrase from the request inside an exclusion or a deliverable.
+The live call receives three blocks: the approved baseline JSON, the client request, and the relevant pages. The offline test engine does not call the model. It looks for a two-word phrase from the request inside an exclusion or a deliverable.
 
 The Power BI sentence shares the phrase “power bi” with the exclusion on page 3, so the demo result is `OUT_OF_SCOPE` and the contradictory evidence is that exclusion sentence. A request to preserve version history shares “version history” with deliverable D4, so it is `IN_SCOPE`. “Please improve the user experience” names no deliverable, so it is `AMBIGUOUS` and asks a clarification question. A concrete Power Apps form is not excluded by name, but the change-control sentence says unlisted work needs a Change Request, so that result is `OUT_OF_SCOPE` with the change-control quote as supporting evidence and no fake exclusion.
 
@@ -248,7 +248,7 @@ The mitigation prompt is allowed to discuss the figures it was given. It is not 
 
 That is why the approved baseline, the Change Request, and the impact run are in SQLite. Refreshing the browser does not remove them. The in-memory charts from the last simulation live in session state until you run the simulation again or restart the app. The workbook can still be downloaded from the register because the numbers were saved.
 
-The sidebar toggle is the demo flag passed into the agent constructor. It is not a hidden global that the repository checks.
+The UI always passes `demo=False`. Tests pass `demo=True` into the agent constructor. That flag is not a hidden global that the repository checks.
 
 ## 26. How SQLite is shared
 

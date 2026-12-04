@@ -1,4 +1,4 @@
-"""Deterministic stand-ins used only when Demo Mode is on.
+"""Deterministic stand-ins used when agents are constructed with ``demo=True`` (tests).
 
 These functions read the supplied document and baseline. They do not call Groq
 and they do not invent quotations. The interface must label their output as simulated.

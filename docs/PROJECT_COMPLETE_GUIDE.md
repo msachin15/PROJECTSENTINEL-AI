@@ -54,7 +54,7 @@ The agents share a database. They do **not** call each other and they do **not**
 - Select a saved Change Request, edit predecessors if needed, add proposed tasks.
 - Simulate: calculate original vs proposed schedules.
 - Compare dates, critical paths, float.
-- Ask Groq (or Demo Mode) for qualitative mitigation options **after** the numbers exist.
+- Ask Groq for qualitative mitigation options **after** the numbers exist.
 - Save an impact run and optional PM decision. Download Excel workbooks.
 
 ### Canonical demo story (fictional Contoso)
@@ -131,7 +131,7 @@ There is **one** outbound network API in the product path:
 
 | API | Module | When used | What it returns |
 |---|---|---|---|
-| Groq Chat Completions | `services/llm_client.py` → `GroqLLMClient` | Live mode only (Demo Mode off) | Strict JSON matching a named schema, then Pydantic-validated |
+| Groq Chat Completions | `services/llm_client.py` → `GroqLLMClient` | Streamlit UI and live agent calls | Strict JSON matching a named schema, then Pydantic-validated |
 
 Everything else is local:
 
@@ -170,15 +170,14 @@ Retry / error behaviour (high level):
 - Missing model: `ModelUnavailableError` naming primary and fallback; no silent switch.
 - Empty / invalid JSON: treated as retryable or model-output error; no partial save of bad structured data from that path.
 
-### 5.6 Demo Mode
+### 5.6 Offline demo engine (tests only)
 
-Sidebar toggle (also seedable via `DEMO_MODE` in `.env`).
+The Streamlit UI always runs live analysis (`demo=False`). There is no Demo Mode toggle.
 
-- Does **not** call Groq.
-- Uses `services/demo_engine.py` for extraction, classification, CR draft, and mitigation text.
-- Results are labelled `"source": "demo"` vs `"source": "groq"`.
-- Demo Mode does **not** silently replace a failed Groq call. Failure shows; user switches deliberately.
-- Schedule math still runs in Python in both modes.
+- `services/demo_engine.py` remains for **pytest** and agent constructors with `demo=True`.
+- Those results are labelled `"source": "demo"` vs `"source": "groq"`.
+- A failed Groq call is shown as an error; the UI does not silently switch to the offline engine.
+- Schedule math always runs in Python.
 
 ---
 
@@ -190,7 +189,7 @@ Paths relative to project root.
 
 | Path | Purpose |
 |---|---|
-| `app.py` | Streamlit entry: settings, DB init, sidebar navigation, demo/fallback toggles, page routing |
+| `app.py` | Streamlit entry: settings, DB init, sidebar navigation, fallback toggle, page routing |
 | `config.py` | `Settings` dataclass; loads TOML `.env`; caches settings; resolves DB/upload paths |
 | `requirements.txt` | Python dependencies |
 | `.env` / `.env.example` | TOML runtime configuration (never commit real keys) |
@@ -376,7 +375,7 @@ Meaning of labels:
 1. `streamlit run app.py`
 2. Clear settings cache; load `.env`
 3. `init_db` on configured SQLite path
-4. Sidebar: page radio, Demo mode, Use fallback model, model/key status captions
+4. Sidebar: page radio, Use fallback model, model/key status captions
 5. Selected page’s `render()` runs
 
 ### 9.2 Project setup + ScopeGuard path
@@ -454,7 +453,6 @@ From `.env.example` (TOML):
 | `groq.api_key` | Groq credential (required for live mode) |
 | `groq.model` | Primary model id |
 | `groq.fallback_model` | Sidebar-selected fallback id |
-| `app.demo_mode` | Seed Demo Mode for UI |
 | `groq.reasoning_effort` | `low` / `medium` / `high` (tokens count as output) |
 | `groq.timeout_seconds` | Client timeout |
 | `groq.max_retries` | Transient retry budget |
@@ -492,7 +490,7 @@ Recommended first-time path with bundled Contoso samples:
 6. CascadeGuard → select CR → Load suggested Power BI activities → Set T5 predecessors to `T4, CR2` → confirm → Simulate (25 days / +7).
 7. Change Register → filter / download workbooks.
 
-Live demos: turn Demo Mode on if Groq is unavailable; banner must show simulated labelling.
+Live demos: require a configured `groq.api_key`. If Groq is unavailable, show the error and retry later or use the fallback model toggle.
 
 ---
 
@@ -637,7 +635,7 @@ If you remember only this:
 3. Scope honesty = quote must be on the cited page.
 4. Schedule honesty = CPM in Python; model only comments afterward; sanitize day claims.
 5. Baseline tasks are immutable after scenarios exist.
-6. Demo Mode is labelled and offline.
+6. Offline `demo=True` exists for tests only; the UI is always live.
 7. PM owns approval, effort, and any client communication.
 8. Contoso golden numbers: **18 → 25 working days (+7)** when Power BI tasks gate UAT.
 

@@ -9,51 +9,77 @@ from schemas.scope_models import Exclusion, ProjectScope, ScopeDeliverable
 from services.change_task_suggestions import ensure_project_change_tasks
 from services.project_schedules import ensure_project_schedule
 from services.sample_assets import ensure_sample_pdf, sample_sow_path
-from ui.common import lines, repository, scope_agent, selected_project, show_error, show_source
+from ui.common import (
+    lines,
+    page_header,
+    panel_end,
+    panel_start,
+    repository,
+    scope_agent,
+    selected_project,
+    show_error,
+    show_source,
+    status_pill,
+    workflow_steps,
+)
 
 
 def render() -> None:
     """Create a project, extract a Statement of Work, and let the project manager approve the baseline."""
 
-    st.header("Project setup")
-    st.caption("Extraction proposes a baseline. Comparison stays locked until you approve it.")
+    page_header(
+        "Project setup",
+        "Extraction proposes a baseline. Comparison stays locked until you approve it.",
+        "Scope foundation",
+    )
+    workflow_steps(["Create project", "Upload SOW", "Extract", "Review", "Approve"])
     _create_form()
     project = selected_project()
     if project is None:
         return
-    st.subheader("Statement of Work")
+
+    panel_start("Statement of Work", "Upload a PDF or TXT agreement, or load the Contoso sample.")
     uploaded = st.file_uploader("Upload a PDF or TXT agreement", type=["pdf", "txt"])
-    if st.button("Use bundled Contoso sample"):
-        st.session_state["sow_bytes"] = sample_sow_path().read_bytes()
-        st.session_state["sow_filename"] = sample_sow_path().name
+    c1, c2 = st.columns([1, 1])
+    with c1:
+        if st.button("Use bundled Contoso sample", use_container_width=True):
+            st.session_state["sow_bytes"] = sample_sow_path().read_bytes()
+            st.session_state["sow_filename"] = sample_sow_path().name
+    with c2:
+        if st.button("Prepare sample PDF for upload practice", use_container_width=True):
+            path = ensure_sample_pdf()
+            st.success(f"Sample PDF written to {path.name}. You can upload it above.")
     if uploaded is not None:
         st.session_state["sow_bytes"] = uploaded.getvalue()
         st.session_state["sow_filename"] = uploaded.name
     if st.session_state.get("sow_filename"):
-        st.caption(f"Ready to extract: {st.session_state['sow_filename']}")
+        st.caption(f"Ready to extract · `{st.session_state['sow_filename']}`")
     force = st.checkbox("Re-extract even if this file was already processed")
-    if st.button("Extract scope", type="primary"):
+    if st.button("Extract scope", type="primary", use_container_width=True):
         payload = st.session_state.get("sow_bytes")
         filename = st.session_state.get("sow_filename", "")
         if not payload:
             st.warning("Upload a file or use the bundled sample.")
         else:
-            try:
-                result = scope_agent().extract_scope_baseline(
-                    project["project_id"], filename, payload, force=force
-                )
-                st.session_state["setup_warnings"] = result["warnings"] + result["document_warnings"]
-                st.session_state["setup_source"] = result["source"]
-                st.session_state["setup_usage"] = result["usage"]
-                st.session_state["setup_cached"] = result["cached"]
-            except Exception as exc:
-                show_error(exc)
+            with st.spinner("Extracting scope from the agreement…"):
+                try:
+                    result = scope_agent().extract_scope_baseline(
+                        project["project_id"], filename, payload, force=force
+                    )
+                    st.session_state["setup_warnings"] = result["warnings"] + result["document_warnings"]
+                    st.session_state["setup_source"] = result["source"]
+                    st.session_state["setup_usage"] = result["usage"]
+                    st.session_state["setup_cached"] = result["cached"]
+                except Exception as exc:
+                    show_error(exc)
     if "setup_source" in st.session_state:
         if st.session_state.get("setup_cached"):
             st.info("Loaded the saved extraction. No new model call was made.")
         show_source(st.session_state.get("setup_source"), st.session_state.get("setup_usage"))
         for warning in st.session_state.get("setup_warnings", []):
             st.warning(warning)
+    panel_end()
+
     baseline = repository().get_latest_baseline(project["project_id"])
     if baseline is None:
         st.info("No scope has been extracted for this project yet.")
@@ -62,8 +88,10 @@ def render() -> None:
     if approved and approved["baseline_id"] != baseline["baseline_id"]:
         st.info("A newer draft exists. The previously approved baseline remains in force until you approve this draft.")
     elif baseline["verification_status"] == "APPROVED":
+        status_pill("APPROVED")
         st.success("This baseline is approved. ScopeGuard can compare client requests against it.")
     else:
+        status_pill("DRAFT")
         st.warning("This baseline is a draft. Approve it before scope comparison.")
     _review(baseline)
 
@@ -71,15 +99,15 @@ def render() -> None:
 def _create_form() -> None:
     """Collect a name and client, then store a new project and select it."""
 
+    panel_start("New project", "Create the engagement record before extracting scope.")
     with st.form("create_project"):
-        st.subheader("New project")
         name = st.text_input("Project name", placeholder="SharePoint Online Migration")
         client = st.text_input("Client", placeholder="Contoso Healthcare")
         description = st.text_area(
             "Description",
             placeholder="Fictional migration of document libraries to SharePoint Online.",
         )
-        submitted = st.form_submit_button("Create project")
+        submitted = st.form_submit_button("Create project", use_container_width=True)
     if submitted:
         if not name.strip() or not client.strip():
             st.warning("Enter a project name and a client name.")
@@ -91,6 +119,7 @@ def _create_form() -> None:
         st.session_state["project_id"] = project_id
         st.success(f"Created {project_id}.")
         st.rerun()
+    panel_end()
 
 
 def _review(baseline: dict) -> None:
@@ -98,12 +127,15 @@ def _review(baseline: dict) -> None:
 
     extracted = baseline["extracted_scope"]
     current = baseline["verified_scope"] or extracted
-    with st.expander("Original extraction, unchanged"):
+    with st.expander("Original extraction, unchanged", expanded=False):
         st.write(f"File: {baseline['source_filename']}")
-        st.dataframe(pd.DataFrame(extracted.get("included_deliverables", [])), use_container_width=True, hide_index=True)
-        st.dataframe(pd.DataFrame(extracted.get("explicitly_excluded_items", [])), use_container_width=True, hide_index=True)
-    st.subheader("Review and approve")
-    project_name = st.text_input("Project name in the baseline", value=current.get("project_name", ""))
+        tabs = st.tabs(["Deliverables", "Exclusions"])
+        with tabs[0]:
+            st.dataframe(pd.DataFrame(extracted.get("included_deliverables", [])), use_container_width=True, hide_index=True)
+        with tabs[1]:
+            st.dataframe(pd.DataFrame(extracted.get("explicitly_excluded_items", [])), use_container_width=True, hide_index=True)
+    panel_start("Review and approve", "Edit the draft, then approve to unlock ScopeGuard.")
+    project_name = _baseline_project_name(current.get("project_name", ""))
     objectives = st.text_area("Objectives, one per line", value="\n".join(current.get("project_objectives", [])))
     deliverables = st.data_editor(
         _frame(current.get("included_deliverables", []), ["deliverable_id", "title", "description", "source_page", "supporting_quote"]),
@@ -121,10 +153,7 @@ def _review(baseline: dict) -> None:
     acceptance = st.text_area("Acceptance criteria, one per line", value="\n".join(current.get("acceptance_criteria", [])))
     constraints = st.text_area("Constraints, one per line", value="\n".join(current.get("project_constraints", [])))
     change_control = st.text_area("Change-control terms, one per line", value="\n".join(current.get("change_control_terms", [])))
-    if st.button("Prepare sample PDF for upload practice"):
-        path = ensure_sample_pdf()
-        st.success(f"Sample PDF written to {path.name}. You can upload it above.")
-    if st.button("Approve baseline", type="primary"):
+    if st.button("Approve baseline", type="primary", use_container_width=True):
         try:
             scope = _scope_from_editors(
                 project_name, objectives, deliverables, exclusions, assumptions, acceptance, constraints, change_control
@@ -134,6 +163,20 @@ def _review(baseline: dict) -> None:
             st.rerun()
         except Exception as exc:
             show_error(exc)
+    panel_end()
+
+
+def _baseline_project_name(current_name: str) -> str:
+    """Offer saved project names as a dropdown, matching the Active project picker style."""
+
+    names = sorted({item["project_name"] for item in repository().list_projects() if item.get("project_name")})
+    current = (current_name or "").strip()
+    if current and current not in names:
+        names = [current, *names]
+    if not names:
+        names = [current or "Untitled project"]
+    index = names.index(current) if current in names else 0
+    return st.selectbox("Project name in the baseline", names, index=index)
 
 
 def _frame(rows: list[dict], columns: list[str]) -> pd.DataFrame:

@@ -202,4 +202,4 @@ The dashboard counts tasks, pending requests, and approved requests with SQL. It
 
 Expected problems are `AppError` subclasses: missing key, unavailable model, rate limit, bad model output, unreadable document, invalid schedule, missing baseline. The page shows that message. Unexpected exceptions are logged and the page shows a short sentence without a traceback.
 
-Demo Mode is a property of the agent instance, taken from the sidebar. It never silently replaces a failed Groq call. If Groq fails, the project manager sees the error and can switch mode deliberately.
+The Streamlit UI always constructs agents with `demo=False`. A failed Groq call surfaces as an error; the app does not silently fall back to the offline demo engine. That engine remains available to tests via `demo=True`.
