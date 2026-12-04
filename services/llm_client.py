@@ -46,7 +46,7 @@ class GroqLLMClient:
         self.settings = settings or get_settings()
         if not self.settings.has_api_key:
             raise GroqConfigError(
-                "GROQ_API_KEY is not set. Add it to the .env file, or enable Demo Mode to run without Groq."
+                "GROQ_API_KEY is not set. Add groq.api_key in the TOML .env file, or enable Demo Mode to run without Groq."
             )
         self.model = model or self.settings.groq_model
         self._client: Any = None
@@ -188,7 +188,7 @@ class GroqLLMClient:
             ) from exc
         if name == "AuthenticationError" or status in {401, 403}:
             raise GroqConfigError(
-                "Groq rejected the API key. Check GROQ_API_KEY in the .env file. The key was not displayed."
+                "Groq rejected the API key. Check groq.api_key in the TOML .env file. The key was not displayed."
             ) from exc
         if name in {"APITimeoutError", "APIConnectionError"} or status in {408, 409, 500, 502, 503, 504}:
             raise _RetryableError(name) from exc

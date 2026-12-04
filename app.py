@@ -19,7 +19,7 @@ logging.getLogger("groq").setLevel(logging.WARNING)
 def main() -> None:
     """Start the app: reload settings, open the database, and show the page the sidebar selects.
 
-    Settings are re-read on every run so a key added to ``.env`` is picked up without a process restart.
+    Settings are re-read on every run so a key added to the TOML ``.env`` file is picked up without a process restart.
     Demo mode and the fallback-model switch live in session state so they survive page changes.
     """
 
@@ -58,7 +58,7 @@ def main() -> None:
     if st.session_state["demo_mode"]:
         st.warning("DEMO MODE — AI responses are simulated. This is not a live LLM analysis.")
     elif not settings.has_api_key:
-        st.info("No Groq API key is configured. Add GROQ_API_KEY to the .env file, or enable Demo Mode.")
+        st.info("No Groq API key is configured. Add groq.api_key in the TOML .env file, or enable Demo Mode.")
     # Each page is a render function. The radio label is the only routing key.
     pages = {
         "Overview": dashboard.render,

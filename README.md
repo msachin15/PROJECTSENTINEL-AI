@@ -79,13 +79,14 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Edit `.env` and set `GROQ_API_KEY` if you want live analysis. Leave Demo Mode off in the file. You can turn Demo Mode on in the sidebar without a key.
+Edit the TOML `.env` file and set `groq.api_key` if you want live analysis. Leave `demo_mode` off in the file. You can turn Demo Mode on in the sidebar without a key.
 
 Model names are configuration, not constants scattered through the code:
 
-```text
-GROQ_MODEL=openai/gpt-oss-120b
-GROQ_FALLBACK_MODEL=openai/gpt-oss-20b
+```toml
+[groq]
+model = "openai/gpt-oss-120b"
+fallback_model = "openai/gpt-oss-20b"
 ```
 
 Both models support Groq strict structured output. The app does not switch models by itself. If the primary model is unavailable, enable **Use fallback model** in the sidebar and retry.
@@ -132,9 +133,9 @@ Live mode is the same workflow with `GroqLLMClient`. Python still checks quotati
 
 | What you see | What to do |
 |---|---|
-| No API key | Add `GROQ_API_KEY` to `.env`, or enable Demo Mode. The key is never shown. |
+| No API key | Add `groq.api_key` in the TOML `.env` file, or enable Demo Mode. The key is never shown. |
 | HTTP 429 | The account is over its current limit. Wait and press the action again. The app does not keep retrying. |
-| Model unavailable | Check `GROQ_MODEL`. Enable **Use fallback model** only if you want `GROQ_FALLBACK_MODEL`. |
+| Model unavailable | Check `groq.model`. Enable **Use fallback model** only if you want `groq.fallback_model`. |
 | Scanned PDF | The file has no text layer. Export a text PDF or use TXT. The app will not pretend it read the scan. |
 | Schedule rejected | The message names the duplicate id, missing predecessor, or cycle. Fix the file. Nothing is calculated from an invalid graph. |
 | Baseline will not replace | A scenario already exists. The original tasks stay so earlier simulations remain explainable. |

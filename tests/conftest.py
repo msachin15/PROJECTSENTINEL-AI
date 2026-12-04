@@ -14,7 +14,8 @@ def repo(tmp_path, monkeypatch):
 
     monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "uploads"))
     monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
-    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    # Blank override wins over the local TOML file so tests never use a real key.
+    monkeypatch.setenv("GROQ_API_KEY", "")
     get_settings.cache_clear()
     database = Repository(tmp_path / "test.db")
     yield database

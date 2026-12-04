@@ -1,19 +1,21 @@
-"""Environment configuration for ProjectSentinel AI.
+"""TOML configuration for ProjectSentinel AI.
 
-API credentials are read only from the environment. Nothing in this module
-prints or returns the key to the interface.
+Settings are read from ``.env`` (TOML). Process environment variables still
+override file values so tests can isolate paths and keys. Nothing in this
+module prints or returns the API key to the interface.
 """
 
 from __future__ import annotations
 
 import os
+import tomllib
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-
-from dotenv import dotenv_values, load_dotenv
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent
+ENV_FILE = ROOT / ".env"
 
 
 @dataclass(frozen=True)
@@ -41,73 +43,139 @@ class Settings:
         return bool(self.groq_api_key.strip())
 
 
-def _as_bool(value: str | None, default: bool = False) -> bool:
-    """Treat 1, true, yes, and on as true. A missing value keeps the default."""
+def _as_bool(value: Any, default: bool = False) -> bool:
+    """Treat true/false, 1/0, and common yes/on strings as booleans."""
 
     if value is None:
         return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+    if isinstance(value, bool):
+        return value
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _as_int(value: str | None, default: int) -> int:
-    """Parse an integer environment value. A blank or non-numeric value keeps the default."""
+def _as_int(value: Any, default: int) -> int:
+    """Parse an integer. A blank or invalid value keeps the default."""
 
+    if value is None or value == "":
+        return default
     try:
-        return int(value) if value else default
-    except ValueError:
+        return int(value)
+    except (TypeError, ValueError):
         return default
 
 
-def _as_float(value: str | None, default: float) -> float:
-    """Parse a float environment value. A blank or non-numeric value keeps the default."""
+def _as_float(value: Any, default: float) -> float:
+    """Parse a float. A blank or invalid value keeps the default."""
 
+    if value is None or value == "":
+        return default
     try:
-        return float(value) if value else default
-    except ValueError:
+        return float(value)
+    except (TypeError, ValueError):
         return default
 
 
-def _api_key_from_env_file() -> str:
-    """Read the key from ``.env`` when the process still has the old empty value.
+def _load_toml_file() -> dict[str, Any]:
+    """Parse ``.env`` as TOML. An empty or missing file yields an empty table."""
 
-    ``load_dotenv`` will not replace a variable that is already set. The app
-    starts with ``GROQ_API_KEY=``, so a key added later would stay invisible
-    until this explicit refresh.
-    """
+    if not ENV_FILE.exists():
+        return {}
+    raw = ENV_FILE.read_text(encoding="utf-8").strip()
+    if not raw:
+        return {}
+    try:
+        data = tomllib.loads(raw)
+    except tomllib.TOMLDecodeError as exc:
+        raise RuntimeError(
+            f"The settings file {ENV_FILE.name} must be valid TOML. {exc}"
+        ) from exc
+    if not isinstance(data, dict):
+        raise RuntimeError(f"The settings file {ENV_FILE.name} must contain a TOML table.")
+    return data
 
-    file_values = dotenv_values(ROOT / ".env")
-    return str(file_values.get("GROQ_API_KEY") or "").strip()
+
+def _section(data: dict[str, Any], name: str) -> dict[str, Any]:
+    value = data.get(name) or {}
+    return value if isinstance(value, dict) else {}
+
+
+def _pick(env_name: str, file_value: Any, default: Any) -> Any:
+    """Prefer an explicit process env var (including blank), then the TOML value, then the default."""
+
+    if env_name in os.environ:
+        return os.environ[env_name]
+    if file_value is not None:
+        return file_value
+    return default
+
+
+def _resolve_path(value: Any, default: str) -> Path:
+    text = str(value if value not in (None, "") else default).strip() or default
+    path = Path(text)
+    if not path.is_absolute():
+        path = ROOT / path
+    return path
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Load settings. Call ``get_settings.cache_clear()`` after ``.env`` changes or in tests."""
+    """Load settings from ``.env`` (TOML). Call ``cache_clear()`` after edits or in tests."""
 
-    load_dotenv(ROOT / ".env")
-    api_key = os.getenv("GROQ_API_KEY", "").strip() or _api_key_from_env_file()
+    data = _load_toml_file()
+    groq = _section(data, "groq")
+    app = _section(data, "app")
+
+    api_key = str(_pick("GROQ_API_KEY", groq.get("api_key"), "") or "").strip()
     if api_key:
         os.environ["GROQ_API_KEY"] = api_key
+
     # Relative paths are anchored to the project root so the app works from any working directory.
-    database = os.getenv("DATABASE_PATH", "data/projectsentinel.db")
-    database_path = Path(database)
-    if not database_path.is_absolute():
-        database_path = ROOT / database_path
-    uploads_value = os.getenv("UPLOADS_DIR", "data/uploads")
-    uploads = Path(uploads_value)
-    if not uploads.is_absolute():
-        uploads = ROOT / uploads
+    database_path = _resolve_path(
+        _pick("DATABASE_PATH", app.get("database_path"), "data/projectsentinel.db"),
+        "data/projectsentinel.db",
+    )
+    uploads = _resolve_path(
+        _pick("UPLOADS_DIR", app.get("uploads_dir"), "data/uploads"),
+        "data/uploads",
+    )
+
+    reasoning = str(
+        _pick("GROQ_REASONING_EFFORT", groq.get("reasoning_effort"), "low") or "low"
+    ).strip().lower() or "low"
+
     return Settings(
         root=ROOT,
         groq_api_key=api_key,
-        groq_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
-        groq_fallback_model=os.getenv("GROQ_FALLBACK_MODEL", "openai/gpt-oss-20b"),
-        demo_mode=_as_bool(os.getenv("DEMO_MODE"), False),
-        reasoning_effort=os.getenv("GROQ_REASONING_EFFORT", "low").strip().lower() or "low",
-        timeout_seconds=_as_float(os.getenv("GROQ_TIMEOUT_SECONDS"), 90.0),
-        max_retries=max(0, _as_int(os.getenv("GROQ_MAX_RETRIES"), 2)),
-        max_completion_tokens=_as_int(os.getenv("GROQ_MAX_COMPLETION_TOKENS"), 4000),
-        request_char_budget=_as_int(os.getenv("REQUEST_CHAR_BUDGET"), 6000),
-        max_upload_mb=_as_int(os.getenv("MAX_UPLOAD_MB"), 10),
+        groq_model=str(
+            _pick("GROQ_MODEL", groq.get("model"), "openai/gpt-oss-120b") or "openai/gpt-oss-120b"
+        ).strip(),
+        groq_fallback_model=str(
+            _pick(
+                "GROQ_FALLBACK_MODEL",
+                groq.get("fallback_model"),
+                "openai/gpt-oss-20b",
+            )
+            or "openai/gpt-oss-20b"
+        ).strip(),
+        demo_mode=_as_bool(_pick("DEMO_MODE", app.get("demo_mode"), False), False),
+        reasoning_effort=reasoning,
+        timeout_seconds=_as_float(
+            _pick("GROQ_TIMEOUT_SECONDS", groq.get("timeout_seconds"), 90.0),
+            90.0,
+        ),
+        max_retries=max(
+            0,
+            _as_int(_pick("GROQ_MAX_RETRIES", groq.get("max_retries"), 2), 2),
+        ),
+        max_completion_tokens=_as_int(
+            _pick("GROQ_MAX_COMPLETION_TOKENS", groq.get("max_completion_tokens"), 4000),
+            4000,
+        ),
+        request_char_budget=_as_int(
+            _pick("REQUEST_CHAR_BUDGET", app.get("request_char_budget"), 6000),
+            6000,
+        ),
+        max_upload_mb=_as_int(_pick("MAX_UPLOAD_MB", app.get("max_upload_mb"), 10), 10),
         database_path=database_path,
         uploads_dir=uploads,
     )

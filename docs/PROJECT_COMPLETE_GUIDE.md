@@ -81,13 +81,13 @@ The agents share a database. They do **not** call each other and they do **not**
 | Graph / CPM | NetworkX | DAG checks, topological order, ancestors/descendants |
 | Charts | Plotly | Gantt, dependency graph, duration bars |
 | Persistence | SQLite | Single file database |
-| Config | `python-dotenv` + `.env` | API key and runtime settings |
+| Config | TOML `.env` via `tomllib` | API key and runtime settings |
 | Tests | pytest | No live Groq calls in tests |
 
 **Explicitly not used:** LangChain, vector DBs, paid hosts, Microsoft Graph / tenant auth, email sending, agent tool-calling loops that execute arbitrary Python.
 
 **Dependencies** (from `requirements.txt`):  
-`streamlit`, `groq`, `python-dotenv`, `pydantic`, `pymupdf`, `pandas`, `networkx`, `plotly`, `openpyxl`, `pytest`.
+`streamlit`, `groq`, `pydantic`, `pymupdf`, `pandas`, `networkx`, `plotly`, `openpyxl`, `pytest`.
 
 ---
 
@@ -191,9 +191,9 @@ Paths relative to project root.
 | Path | Purpose |
 |---|---|
 | `app.py` | Streamlit entry: settings, DB init, sidebar navigation, demo/fallback toggles, page routing |
-| `config.py` | `Settings` dataclass; loads `.env`; caches settings; resolves DB/upload paths |
+| `config.py` | `Settings` dataclass; loads TOML `.env`; caches settings; resolves DB/upload paths |
 | `requirements.txt` | Python dependencies |
-| `.env` / `.env.example` | Runtime configuration (never commit real keys) |
+| `.env` / `.env.example` | TOML runtime configuration (never commit real keys) |
 | `README.md` | Human install / demo overview |
 | `docs/` | Architecture, learning guide, demo script, **this complete guide** |
 
@@ -447,22 +447,24 @@ Empty lists after extraction mean: the model/demo did not keep those lines (or t
 
 ## 11. Configuration reference
 
-From `.env.example` (conceptual):
+From `.env.example` (TOML):
 
-| Variable | Meaning |
+| Key | Meaning |
 |---|---|
-| `GROQ_API_KEY` | Groq credential (required for live mode) |
-| `GROQ_MODEL` | Primary model id |
-| `GROQ_FALLBACK_MODEL` | Sidebar-selected fallback id |
-| `DEMO_MODE` | Seed Demo Mode for UI |
-| `GROQ_REASONING_EFFORT` | `low` / `medium` / `high` (tokens count as output) |
-| `GROQ_TIMEOUT_SECONDS` | Client timeout |
-| `GROQ_MAX_RETRIES` | Transient retry budget |
-| `GROQ_MAX_COMPLETION_TOKENS` | Max completion tokens |
-| `REQUEST_CHAR_BUDGET` | Approx chars per model request (default 6000) |
-| `MAX_UPLOAD_MB` | Upload size cap |
-| `DATABASE_PATH` | SQLite path |
-| `UPLOADS_DIR` | Upload storage directory |
+| `groq.api_key` | Groq credential (required for live mode) |
+| `groq.model` | Primary model id |
+| `groq.fallback_model` | Sidebar-selected fallback id |
+| `app.demo_mode` | Seed Demo Mode for UI |
+| `groq.reasoning_effort` | `low` / `medium` / `high` (tokens count as output) |
+| `groq.timeout_seconds` | Client timeout |
+| `groq.max_retries` | Transient retry budget |
+| `groq.max_completion_tokens` | Max completion tokens |
+| `app.request_char_budget` | Approx chars per model request (default 6000) |
+| `app.max_upload_mb` | Upload size cap |
+| `app.database_path` | SQLite path |
+| `app.uploads_dir` | Upload storage directory |
+
+Process environment variables such as `GROQ_API_KEY`, `DATABASE_PATH`, and `UPLOADS_DIR` still override the TOML file when set (used by tests).
 
 Install / run (Windows PowerShell typical):
 
@@ -471,7 +473,7 @@ py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env
-# edit GROQ_API_KEY if using live mode
+# edit groq.api_key in the TOML .env if using live mode
 streamlit run app.py
 .\.venv\Scripts\python.exe -m pytest
 ```
