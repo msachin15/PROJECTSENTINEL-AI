@@ -81,6 +81,27 @@ copy .env.example .env
 
 Edit the TOML `.env` file and set `groq.api_key`. Live ScopeGuard and CascadeGuard analysis require a key.
 
+On **Streamlit Community Cloud**, `.env` is not deployed (it is gitignored). Put the same settings in **App settings → Secrets**. Either nested tables:
+
+```toml
+[groq]
+api_key = "gsk_..."
+model = "openai/gpt-oss-120b"
+fallback_model = "openai/gpt-oss-20b"
+reasoning_effort = "low"
+timeout_seconds = 90.0
+max_retries = 2
+max_completion_tokens = 4000
+
+[app]
+request_char_budget = 6000
+max_upload_mb = 10
+database_path = "data/projectsentinel.db"
+uploads_dir = "data/uploads"
+```
+
+or a flat layout with `api_key = "gsk_..."` (and the other keys at the top level). Redeploy or reboot the app after saving secrets.
+
 Model names are configuration, not constants scattered through the code:
 
 ```toml
@@ -129,7 +150,7 @@ Automated tests still exercise a deterministic offline path (`services/demo_engi
 
 | What you see | What to do |
 |---|---|
-| No API key | Add `groq.api_key` in the TOML `.env` file. The key is never shown. |
+| No API key | Locally: set `groq.api_key` in `.env`. On Streamlit Cloud: put the key in **Secrets** (`.env` is not uploaded). The key is never shown. |
 | HTTP 429 | The account is over its current limit. Wait and press the action again. The app does not keep retrying. |
 | Model unavailable | Check `groq.model`. Enable **Use fallback model** only if you want `groq.fallback_model`. |
 | Scanned PDF | The file has no text layer. Export a text PDF or use TXT. The app will not pretend it read the scan. |

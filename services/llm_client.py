@@ -46,7 +46,8 @@ class GroqLLMClient:
         self.settings = settings or get_settings()
         if not self.settings.has_api_key:
             raise GroqConfigError(
-                "GROQ_API_KEY is not set. Add groq.api_key in the TOML .env file to run live analysis."
+                "GROQ_API_KEY is not set. Add groq.api_key in the local TOML .env file, "
+                "or set api_key under Streamlit Secrets on Community Cloud."
             )
         self.model = model or self.settings.groq_model
         self._client: Any = None

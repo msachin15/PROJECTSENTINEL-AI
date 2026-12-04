@@ -64,7 +64,9 @@ def main() -> None:
 
     if not settings.has_api_key:
         st.warning(
-            "No Groq API key is configured. Add `groq.api_key` in the TOML `.env` file to run live ScopeGuard and CascadeGuard analysis."
+            "No Groq API key is configured. Locally, set `groq.api_key` in the TOML `.env` file. "
+            "On Streamlit Community Cloud, add the same values under **App settings → Secrets** "
+            "(nested `[groq]` / `[app]` tables, or a flat `api_key = \"...\"` entry)."
         )
 
     pages = {
