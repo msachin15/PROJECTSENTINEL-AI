@@ -23,7 +23,11 @@ def sample_schedule_path() -> Path:
 
 
 def sample_change_path() -> Path:
-    """Path to the bundled proposed tasks for the Power BI demonstration."""
+    """Path to the Contoso Power BI proposed-task template.
+
+    Live projects use ``data/uploads/<project_id>/suggested_change_tasks.csv``.
+    This file is only the Contoso attendance-dashboard demo template.
+    """
 
     return ROOT / "data" / "sample_change_tasks.csv"
 

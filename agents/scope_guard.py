@@ -14,6 +14,7 @@ from database.repository import Repository
 from schemas.change_request_models import ChangeRequestContent
 from schemas.scope_models import ProjectScope, ScopeClassification
 from services import demo_engine
+from services.change_task_suggestions import build_proposed_tasks_for_draft, write_project_change_tasks
 from services.document_parser import PageText, ParsedDocument, parse_upload, save_upload
 from services.document_retriever import batch_pages, keywords_from_text, select_pages
 from services.errors import DocumentError, MissingBaselineError
@@ -198,6 +199,12 @@ class ScopeGuardAgent:
         notes = content.pm_review_notes
         if stripped:
             notes = notes + " Commercial wording inserted by the model was removed."
+        baseline_tasks = self.repository.list_tasks(project_id)
+        proposed_tasks = build_proposed_tasks_for_draft(
+            request_text,
+            content.proposed_task_names,
+            baseline_tasks,
+        )
         return {
             "project_id": project_id,
             "request_title": content.request_title,
@@ -211,6 +218,7 @@ class ScopeGuardAgent:
                 "analysis_explanation": content.analysis_explanation,
                 "proposed_deliverables": [item.model_dump() for item in content.proposed_additional_deliverables],
                 "proposed_task_names": content.proposed_task_names,
+                "proposed_tasks": proposed_tasks,
                 "communication_draft": communication,
                 "pm_review_notes": notes,
             },
@@ -225,15 +233,24 @@ class ScopeGuardAgent:
         effort = estimated_effort.strip()
         # Effort entered by the project manager moves the draft out of DRAFT and into review.
         status = "UNDER_REVIEW" if effort else "DRAFT"
+        analysis = dict(draft["analysis"])
+        if not analysis.get("proposed_tasks"):
+            analysis["proposed_tasks"] = build_proposed_tasks_for_draft(
+                draft["request_description"],
+                analysis.get("proposed_task_names") or [],
+                self.repository.list_tasks(draft["project_id"]),
+            )
         cr_id = self.repository.create_change_request(
             project_id=draft["project_id"],
             request_title=draft["request_title"],
             request_description=draft["request_description"],
             classification=draft["classification"],
-            analysis=draft["analysis"],
+            analysis=analysis,
             estimated_effort=effort,
             approval_status=status,
         )
+        # Keep the project's suggested CascadeGuard CSV aligned with this Change Request.
+        write_project_change_tasks(draft["project_id"], analysis.get("proposed_tasks") or [])
         record = self.repository.get_change_request(cr_id)
         return {"cr_id": cr_id, "duplicate": False, "record": record}
 

@@ -6,6 +6,8 @@ import pandas as pd
 import streamlit as st
 
 from schemas.scope_models import Exclusion, ProjectScope, ScopeDeliverable
+from services.change_task_suggestions import ensure_project_change_tasks
+from services.project_schedules import ensure_project_schedule
 from services.sample_assets import ensure_sample_pdf, sample_sow_path
 from ui.common import lines, repository, scope_agent, selected_project, show_error, show_source
 
@@ -82,7 +84,10 @@ def _create_form() -> None:
         if not name.strip() or not client.strip():
             st.warning("Enter a project name and a client name.")
             return
-        project_id = repository().create_project(name, client, description or "No description entered.")
+        description_text = description or "No description entered."
+        project_id = repository().create_project(name, client, description_text)
+        ensure_project_change_tasks(project_id)
+        ensure_project_schedule(project_id, name, description_text)
         st.session_state["project_id"] = project_id
         st.success(f"Created {project_id}.")
         st.rerun()

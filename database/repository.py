@@ -219,6 +219,51 @@ class Repository:
                 ],
             )
 
+    def clear_scenarios_for_project(self, project_id: str) -> int:
+        """Delete scenarios, scenario tasks, and impact runs for a project.
+
+        Used when the baseline schedule must be replaced after a wrong sample was saved.
+        Returns the number of scenarios removed.
+        """
+
+        with connect(self.database_path) as connection:
+            scenario_ids = [
+                row["scenario_id"]
+                for row in connection.execute(
+                    "SELECT scenario_id FROM scenarios WHERE project_id = ?",
+                    (project_id,),
+                ).fetchall()
+            ]
+            if not scenario_ids:
+                return 0
+            placeholders = ",".join("?" for _ in scenario_ids)
+            connection.execute(
+                f"DELETE FROM impact_runs WHERE scenario_id IN ({placeholders})",
+                scenario_ids,
+            )
+            connection.execute(
+                f"DELETE FROM scenario_tasks WHERE scenario_id IN ({placeholders})",
+                scenario_ids,
+            )
+            connection.execute(
+                "DELETE FROM scenarios WHERE project_id = ?",
+                (project_id,),
+            )
+            # Impact analysis status on related CRs should not stay SIMULATED after the wipe.
+            connection.execute(
+                """
+                UPDATE change_requests
+                SET approval_status = CASE
+                    WHEN trim(estimated_effort) = '' THEN 'DRAFT'
+                    ELSE 'UNDER_REVIEW'
+                END,
+                updated_at = ?
+                WHERE project_id = ? AND approval_status = 'IMPACT_ANALYSED'
+                """,
+                (_now(), project_id),
+            )
+        return len(scenario_ids)
+
     def list_tasks(self, project_id: str) -> list[dict[str, Any]]:
         """Return baseline tasks in the order they were saved. Predecessor JSON is turned back into a list."""
 

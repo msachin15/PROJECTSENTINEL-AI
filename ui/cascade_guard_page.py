@@ -5,10 +5,9 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
+from services.change_task_suggestions import suggested_tasks_for_change
 from services.charts import dependency_figure, duration_figure, gantt_figure
 from services.report_generator import impact_workbook
-from services.sample_assets import sample_change_path
-from services.scenario_service import load_schedule_file
 from ui.common import cascade_agent, repository, selected_project, show_error, show_source
 
 
@@ -38,24 +37,54 @@ def render() -> None:
         st.warning("Set the project start date on the Project Schedule page.")
         return
     st.subheader("Baseline tasks")
+    st.caption(f"Saved baseline for {project['project_id']} — {project['project_name']}.")
     st.dataframe(_baseline_table(baseline), use_container_width=True, hide_index=True)
     st.subheader("Predecessor edits")
     st.caption("These edits apply only to the scenario. The saved baseline is not changed.")
     _ensure_predecessors(project["project_id"], baseline)
-    if st.button("Set T5 predecessors to T4, CR2 for the demonstration"):
-        key = _pred_key(project["project_id"], "T5")
-        if key in st.session_state:
-            st.session_state[key] = "T4, CR2"
     overrides = {}
     for task in baseline:
         key = _pred_key(project["project_id"], task["task_id"])
         value = st.text_input(f"{task['task_id']} {task['task_name']}", key=key)
         overrides[task["task_id"]] = _split(value)
     st.subheader("Proposed tasks")
-    if st.button("Load suggested Power BI activities"):
-        loaded = load_schedule_file(sample_change_path().name, sample_change_path().read_bytes())
-        st.session_state[_proposed_key(project["project_id"])] = loaded
+    st.caption(
+        "Suggested activities come from the selected Change Request for this project. "
+        "The Contoso Power BI sample is used only when that request is the Power BI attendance demo."
+    )
+    proposed_state_key = _proposed_key(project["project_id"])
+    selected_cr_key = f"proposed-cr-{project['project_id']}"
+    # When the project or Change Request changes, refresh suggestions for that CR.
+    if (
+        proposed_state_key not in st.session_state
+        or st.session_state.get(selected_cr_key) != selected["cr_id"]
+    ):
+        auto_loaded = suggested_tasks_for_change(project["project_id"], selected, baseline)
+        st.session_state[proposed_state_key] = auto_loaded
+        st.session_state[selected_cr_key] = selected["cr_id"]
         st.session_state["proposed_nonce"] = st.session_state.get("proposed_nonce", 0) + 1
+    if st.button("Load suggested activities for this change"):
+        loaded = suggested_tasks_for_change(project["project_id"], selected, baseline)
+        if not loaded:
+            st.warning(
+                "No suggested tasks were found on this Change Request. "
+                "Add rows in the table below, or save a Change Request that includes proposed task names."
+            )
+        else:
+            st.session_state[proposed_state_key] = loaded
+            st.session_state[selected_cr_key] = selected["cr_id"]
+            st.session_state["proposed_nonce"] = st.session_state.get("proposed_nonce", 0) + 1
+            st.success(f"Loaded {len(loaded)} suggested task(s) for {selected['cr_id']}.")
+    # Keep Contoso predecessor demo helper only when this change looks like the Power BI sample.
+    analysis = selected.get("analysis") or {}
+    proposed_names = [str(name).casefold() for name in (analysis.get("proposed_task_names") or [])]
+    power_bi_demo = any("power bi" in name for name in proposed_names) or "power bi" in selected.get(
+        "request_description", ""
+    ).casefold()
+    if power_bi_demo and st.button("Set T5 predecessors to T4, CR2 for the demonstration"):
+        key = _pred_key(project["project_id"], "T5")
+        if key in st.session_state:
+            st.session_state[key] = "T4, CR2"
     proposed_frame = st.data_editor(
         _proposed_frame(project["project_id"]),
         num_rows="dynamic",
