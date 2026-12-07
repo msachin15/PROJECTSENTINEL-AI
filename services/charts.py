@@ -20,7 +20,7 @@ def gantt_figure(schedule: ScheduleResult, title: str) -> go.Figure:
         y=[f"{task.task_id}  {task.task_name}" for task in ordered],
         x=[task.duration_days for task in ordered],
         base=[task.earliest_start for task in ordered],
-        marker_color=["#B42318" if task.is_critical else "#0F6CBD" for task in ordered],
+        marker_color=["#FF6B6B" if task.is_critical else "#4DA3FF" for task in ordered],
         customdata=[
             [task.start_date, task.finish_date, task.total_float, "Critical" if task.is_critical else "Float"]
             for task in ordered
@@ -34,7 +34,9 @@ def gantt_figure(schedule: ScheduleResult, title: str) -> go.Figure:
         xaxis_title="Working-day offset from project start",
         height=max(340, 48 * len(ordered) + 80),
         margin=dict(l=20, r=20, t=50, b=40),
-        plot_bgcolor="white",
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
     )
     return figure
 
@@ -57,7 +59,7 @@ def dependency_figure(tasks: list[dict], critical_ids: set[str] | None = None) -
         edge_x.extend([x0, x1, None])
         edge_y.extend([y0, y1, None])
     figure = go.Figure()
-    figure.add_scatter(x=edge_x, y=edge_y, mode="lines", line=dict(color="#98A2B3", width=2), hoverinfo="skip")
+    figure.add_scatter(x=edge_x, y=edge_y, mode="lines", line=dict(color="#6B7685", width=2), hoverinfo="skip")
     figure.add_scatter(
         x=[positions[node][0] for node in graph.nodes],
         y=[positions[node][1] for node in graph.nodes],
@@ -66,7 +68,7 @@ def dependency_figure(tasks: list[dict], critical_ids: set[str] | None = None) -
         textposition="top center",
         marker=dict(
             size=28,
-            color=["#B42318" if node in critical_ids else "#0F6CBD" for node in graph.nodes],
+            color=["#FF6B6B" if node in critical_ids else "#4DA3FF" for node in graph.nodes],
         ),
         hoverinfo="text",
         showlegend=False,
@@ -77,7 +79,9 @@ def dependency_figure(tasks: list[dict], critical_ids: set[str] | None = None) -
         xaxis=dict(visible=False),
         yaxis=dict(visible=False),
         margin=dict(l=20, r=20, t=50, b=20),
-        plot_bgcolor="white",
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
     )
     return figure
 
@@ -89,7 +93,7 @@ def duration_figure(original_days: int, proposed_days: int) -> go.Figure:
     figure.add_bar(
         x=["Original baseline", "Proposed scenario"],
         y=[original_days, proposed_days],
-        marker_color=["#0F6CBD", "#B54708"],
+        marker_color=["#4DA3FF", "#FFC46B"],
         text=[f"{original_days} days", f"{proposed_days} days"],
         textposition="outside",
     )
@@ -98,7 +102,9 @@ def duration_figure(original_days: int, proposed_days: int) -> go.Figure:
         yaxis_title="Working days",
         height=360,
         showlegend=False,
-        plot_bgcolor="white",
+        template="plotly_dark",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
         margin=dict(t=50, b=40),
     )
     return figure

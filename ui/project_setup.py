@@ -84,6 +84,14 @@ def render() -> None:
     if baseline is None:
         st.info("No scope has been extracted for this project yet.")
         return
+    _baseline_status(project, baseline)
+    _review(baseline)
+    _baseline_status(project, baseline)
+
+
+def _baseline_status(project: dict, baseline: dict) -> None:
+    """Show whether the latest baseline is approved, a draft, or superseded by a newer draft."""
+
     approved = repository().get_approved_baseline(project["project_id"])
     if approved and approved["baseline_id"] != baseline["baseline_id"]:
         st.info("A newer draft exists. The previously approved baseline remains in force until you approve this draft.")
@@ -93,7 +101,6 @@ def render() -> None:
     else:
         status_pill("DRAFT")
         st.warning("This baseline is a draft. Approve it before scope comparison.")
-    _review(baseline)
 
 
 def _create_form() -> None:

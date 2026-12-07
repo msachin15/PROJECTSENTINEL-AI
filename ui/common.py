@@ -15,20 +15,21 @@ from services.errors import AppError
 
 logger = logging.getLogger(__name__)
 
+# Text colour, background tint, and border tint for each status pill on the dark theme.
 _CLASSIFICATION_TONES = {
-    "IN_SCOPE": ("In scope", "#0F6E56", "#E1F5EE"),
-    "OUT_OF_SCOPE": ("Out of scope", "#B42318", "#FEE4E2"),
-    "AMBIGUOUS": ("Ambiguous", "#B54708", "#FFEAD5"),
-    "APPROVED": ("Approved", "#0F6E56", "#E1F5EE"),
-    "DRAFT": ("Draft", "#344054", "#F2F4F7"),
-    "UNDER_REVIEW": ("Under review", "#175CD3", "#D1E0FF"),
-    "IMPACT_ANALYSED": ("Impact analysed", "#6941C6", "#F4EBFF"),
-    "REJECTED": ("Rejected", "#B42318", "#FEE4E2"),
+    "IN_SCOPE": ("In scope", "#5EE0B4", "rgba(94,224,180,0.14)"),
+    "OUT_OF_SCOPE": ("Out of scope", "#FF8A80", "rgba(255,138,128,0.14)"),
+    "AMBIGUOUS": ("Ambiguous", "#FFC46B", "rgba(255,196,107,0.14)"),
+    "APPROVED": ("Approved", "#5EE0B4", "rgba(94,224,180,0.14)"),
+    "DRAFT": ("Draft", "#C3CCD8", "rgba(195,204,216,0.12)"),
+    "UNDER_REVIEW": ("Under review", "#7CB8FF", "rgba(124,184,255,0.14)"),
+    "IMPACT_ANALYSED": ("Impact analysed", "#C4A7FF", "rgba(196,167,255,0.14)"),
+    "REJECTED": ("Rejected", "#FF8A80", "rgba(255,138,128,0.14)"),
 }
 
 
 def inject_theme() -> None:
-    """Apply the shared visual theme once per run."""
+    """Apply the shared dark visual theme once per run."""
 
     st.markdown(
         """
@@ -36,21 +37,22 @@ def inject_theme() -> None:
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap');
 
         :root {
-            --ps-ink: #102A43;
-            --ps-muted: #486581;
-            --ps-line: #D9E2EC;
-            --ps-panel: rgba(255,255,255,0.86);
-            --ps-accent: #0B6E4F;
-            --ps-accent-2: #0E4D64;
-            --ps-warm: #C81E1E;
-            --ps-bg-a: #F5F7FA;
-            --ps-bg-b: #E8EEF5;
+            --ps-ink: #E6EAF0;
+            --ps-muted: #9AA5B1;
+            --ps-line: #2A313C;
+            --ps-panel: #181C22;
+            --ps-field: #1F242C;
+            --ps-accent: #2BB58A;
+            --ps-accent-2: #2F7FD1;
+            --ps-warm: #FF6B6B;
+            --ps-bg-a: #101216;
+            --ps-bg-b: #15181F;
         }
 
         .stApp {
             background:
-                radial-gradient(1200px 500px at 10% -10%, #D7E8DF 0%, transparent 55%),
-                radial-gradient(900px 420px at 100% 0%, #D9E7F2 0%, transparent 50%),
+                radial-gradient(1200px 500px at 10% -10%, rgba(43,181,138,0.10) 0%, transparent 55%),
+                radial-gradient(900px 420px at 100% 0%, rgba(47,127,209,0.10) 0%, transparent 50%),
                 linear-gradient(180deg, var(--ps-bg-a) 0%, var(--ps-bg-b) 100%);
             color: var(--ps-ink);
             font-family: "DM Sans", "Segoe UI", sans-serif;
@@ -69,17 +71,17 @@ def inject_theme() -> None:
         }
 
         [data-testid="stSidebar"] {
-            background: linear-gradient(180deg, #0E4D64 0%, #102A43 100%);
-            border-right: none;
+            background: linear-gradient(180deg, #13303A 0%, #0B0D11 100%);
+            border-right: 1px solid #22272F;
         }
-        [data-testid="stSidebar"] * { color: #F0F4F8 !important; }
+        [data-testid="stSidebar"] * { color: #E6EAF0 !important; }
         [data-testid="stSidebar"] .stRadio label {
             padding: 0.45rem 0.65rem;
             border-radius: 10px;
             margin-bottom: 0.2rem;
         }
         [data-testid="stSidebar"] .stRadio label:hover {
-            background: rgba(255,255,255,0.08);
+            background: rgba(255,255,255,0.06);
         }
 
         div[data-testid="stMetric"] {
@@ -87,31 +89,35 @@ def inject_theme() -> None:
             border: 1px solid var(--ps-line);
             border-radius: 16px;
             padding: 0.85rem 1rem;
-            box-shadow: 0 10px 30px rgba(16, 42, 67, 0.05);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
         }
         div[data-testid="stMetric"] label { color: var(--ps-muted) !important; }
 
-        .stButton > button {
+        .stButton > button, .stDownloadButton > button {
             border-radius: 12px;
-            border: 1px solid var(--ps-line);
+            border: 1px solid #353D4A;
+            background: #20262F;
+            color: var(--ps-ink);
             font-weight: 600;
             transition: transform 120ms ease, box-shadow 120ms ease;
         }
-        .stButton > button:hover {
+        .stButton > button:hover, .stDownloadButton > button:hover {
             transform: translateY(-1px);
-            box-shadow: 0 8px 18px rgba(16, 42, 67, 0.12);
+            border-color: #4A5566;
+            box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
         }
         .stButton > button[kind="primary"] {
             background: linear-gradient(135deg, var(--ps-accent) 0%, var(--ps-accent-2) 100%);
             border: none;
-            color: white;
+            color: #FFFFFF;
         }
 
         .stTextInput input, .stTextArea textarea, .stSelectbox div[data-baseweb="select"] > div,
         .stDateInput input, .stNumberInput input {
             border-radius: 12px !important;
             border-color: var(--ps-line) !important;
-            background: #ffffff !important;
+            background: var(--ps-field) !important;
+            color: var(--ps-ink) !important;
         }
 
         div[data-testid="stExpander"] {
@@ -121,16 +127,22 @@ def inject_theme() -> None:
             overflow: hidden;
         }
 
+        div[data-testid="stDataFrame"], div[data-testid="stDataEditor"] {
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
         .ps-hero {
             background:
-                linear-gradient(135deg, rgba(14,77,100,0.95) 0%, rgba(11,110,79,0.88) 55%, rgba(16,42,67,0.92) 100%);
+                linear-gradient(135deg, rgba(19,48,58,0.95) 0%, rgba(20,74,56,0.90) 55%, rgba(16,20,28,0.95) 100%);
             color: #F0F4F8;
             border-radius: 22px;
             padding: 1.35rem 1.5rem;
             margin-bottom: 1.1rem;
-            box-shadow: 0 18px 40px rgba(16, 42, 67, 0.18);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
             position: relative;
             overflow: hidden;
+            border: 1px solid #22313A;
         }
         .ps-hero::after {
             content: "";
@@ -140,16 +152,16 @@ def inject_theme() -> None:
             width: 180px;
             height: 180px;
             border-radius: 50%;
-            background: rgba(255,255,255,0.08);
+            background: rgba(255,255,255,0.05);
         }
         .ps-hero h1 {
-            color: #ffffff !important;
+            color: #FFFFFF !important;
             font-size: 2rem;
             margin: 0 0 0.35rem 0;
         }
         .ps-hero p {
             margin: 0;
-            color: rgba(240,244,248,0.88);
+            color: rgba(230,234,240,0.85);
             max-width: 52rem;
             font-size: 1.02rem;
         }
@@ -169,7 +181,7 @@ def inject_theme() -> None:
             border-radius: 18px;
             padding: 1rem 1.1rem;
             margin-bottom: 0.9rem;
-            box-shadow: 0 10px 28px rgba(16, 42, 67, 0.05);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.30);
         }
         .ps-panel h3 {
             margin: 0 0 0.35rem 0;
@@ -200,7 +212,7 @@ def inject_theme() -> None:
             margin: 0.4rem 0 1rem 0;
         }
         .ps-step {
-            background: #ffffff;
+            background: var(--ps-panel);
             border: 1px solid var(--ps-line);
             color: var(--ps-muted);
             border-radius: 999px;
@@ -214,16 +226,20 @@ def inject_theme() -> None:
             border-left: 3px solid var(--ps-accent);
             padding: 0.55rem 0.8rem;
             margin: 0.35rem 0 0.7rem 0;
-            background: #F7FBFA;
+            background: #15231F;
             border-radius: 0 12px 12px 0;
             color: var(--ps-ink);
         }
 
         [data-testid="stFileUploader"] {
-            background: #ffffff;
-            border: 1px dashed #9FB3C8;
+            background: var(--ps-field);
+            border: 1px dashed #3C4656;
             border-radius: 16px;
             padding: 0.6rem;
+        }
+
+        [data-testid="stAlert"] {
+            border-radius: 14px;
         }
         </style>
         """,
@@ -275,10 +291,10 @@ def status_pill(label: str, tone: str | None = None) -> None:
 
     pretty, fg, bg = _CLASSIFICATION_TONES.get(
         tone or label,
-        (label.replace("_", " ").title(), "#334E68", "#F0F4F8"),
+        (label.replace("_", " ").title(), "#C3CCD8", "rgba(195,204,216,0.12)"),
     )
     st.markdown(
-        f'<span class="ps-pill" style="color:{fg};background:{bg};border:1px solid {fg}22;">{escape(pretty)}</span>',
+        f'<span class="ps-pill" style="color:{fg};background:{bg};border:1px solid {fg}55;">{escape(pretty)}</span>',
         unsafe_allow_html=True,
     )
 
