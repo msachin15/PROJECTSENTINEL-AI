@@ -1,7 +1,5 @@
 # ProjectSentinel AI — Complete Project Guide
 
-**Audience:** people and AI agents who need to understand this project end to end **without** the full source code.
-
 **What this document is:** a single handoff of purpose, architecture, tech stack, APIs, workflows, file roles, data model, usage, tests, design rules, and limitations.
 
 **What this document is not:** a dump of application source. Prefer this guide, then open only the files you need.
@@ -57,13 +55,14 @@ The agents share a database. They do **not** call each other and they do **not**
 - Ask Groq for qualitative mitigation options **after** the numbers exist.
 - Save an impact run and optional PM decision. Download Excel workbooks.
 
-### Canonical demo story (fictional Contoso)
+### Worked example (test fixtures)
 
-1. Contoso Healthcare migrates SharePoint libraries to SharePoint Online.
-2. Client then asks for a Power BI attendance dashboard tied to HR data, before deployment.
-3. Sample SOW **explicitly excludes** Power BI / HR / attendance work.
-4. Baseline schedule is 18 working days (start 2026-11-02 → finish 2026-11-25).
-5. After inserting CR1/CR2 before UAT, proposed duration is 25 working days (finish 2026-12-04). Difference = **7 working days**, computed by CPM, not hardcoded as the answer.
+The automated tests use a fictional agreement and schedule under `tests/fixtures/`:
+
+1. A SharePoint migration SOW **explicitly excludes** Power BI / HR / attendance work.
+2. The client asks for a Power BI attendance dashboard before deployment.
+3. Baseline schedule is 18 working days (start 2026-11-02 → finish 2026-11-25).
+4. After inserting CR1/CR2 before UAT, proposed duration is 25 working days (finish 2026-12-04). Difference = **7 working days**, computed by CPM, not hardcoded as the answer.
 
 ---
 
@@ -99,7 +98,7 @@ The agents share a database. They do **not** call each other and they do **not**
 Project manager
   → Streamlit pages (ui/)
       → ScopeGuardAgent or CascadeGuardAgent (agents/)
-          → services: parser, retriever, evidence, schedule engine, Groq client, demo engine, reports, charts
+          → services: parser, retriever, evidence, schedule engine, Groq client, reports, charts
           → Repository (database/)
               → SQLite (data/projectsentinel.db)
 ```
@@ -170,13 +169,11 @@ Retry / error behaviour (high level):
 - Missing model: `ModelUnavailableError` naming primary and fallback; no silent switch.
 - Empty / invalid JSON: treated as retryable or model-output error; no partial save of bad structured data from that path.
 
-### 5.6 Offline demo engine (tests only)
+### 5.6 Live analysis only
 
-The Streamlit UI always runs live analysis (`demo=False`). There is no Demo Mode toggle.
-
-- `services/demo_engine.py` remains for **pytest** and agent constructors with `demo=True`.
-- Those results are labelled `"source": "demo"` vs `"source": "groq"`.
-- A failed Groq call is shown as an error; the UI does not silently switch to the offline engine.
+- Every extraction, classification, Change Request draft, and mitigation comes from Groq (`"source": "groq"`).
+- A failed Groq call is shown as an error; nothing canned is substituted.
+- Tests inject a fake client through the agents' `llm` argument (`tests/helpers.py`).
 - Schedule math always runs in Python.
 
 ---
@@ -193,8 +190,8 @@ Paths relative to project root.
 | `config.py` | `Settings` dataclass; loads TOML `.env`; caches settings; resolves DB/upload paths |
 | `requirements.txt` | Python dependencies |
 | `.env` / `.env.example` | TOML runtime configuration (never commit real keys) |
-| `README.md` | Human install / demo overview |
-| `docs/` | Architecture, learning guide, demo script, **this complete guide** |
+| `README.md` | Human install / usage overview |
+| `docs/` | Architecture, learning guide, **this complete guide** |
 
 ### `agents/`
 
@@ -212,14 +209,14 @@ Paths relative to project root.
 | `document_parser.py` | PDF/TXT → `ParsedDocument` / `PageText`; SHA-256; save uploads |
 | `document_retriever.py` | Keyword page selection + batching for character budget |
 | `evidence.py` | Normalise text; quote-on-page; drop unverifiable deliverables/exclusions/classification evidence; downgrade labels when evidence dies |
-| `demo_engine.py` | Deterministic offline stand-ins for extract / classify / CR / mitigation |
 | `schedule_engine.py` | Working-day calendar + CPM; validate tasks; critical paths; ancestors/descendants |
 | `scenario_service.py` | Load CSV/XLSX schedules; assemble scenario task lists without mutating baseline |
 | `mitigation.py` | Allow-list of day numbers from scheduler; sanitize model mitigation text |
 | `schema_utils.py` | Convert Pydantic JSON Schema into Groq strict-mode shape |
 | `report_generator.py` | Strip commercial claims from drafts; build CR and impact Excel workbooks |
 | `charts.py` | Plotly Gantt, dependency graph, duration comparison |
-| `sample_assets.py` | Paths to bundled samples; optional sample PDF writer |
+| `project_schedules.py` | Per-project starter baseline schedules saved under the uploads folder |
+| `change_task_suggestions.py` | Per-project proposed Change Request tasks saved under the uploads folder |
 | `errors.py` | `AppError` hierarchy for UI-safe messages |
 
 ### `database/`
@@ -262,10 +259,6 @@ Paths relative to project root.
 
 | Path | Purpose |
 |---|---|
-| `sample_sow.txt` | Bundled Contoso SOW with `--- PAGE N ---` markers |
-| `sample_sow.pdf` | Optional generated text PDF of the same content |
-| `sample_project.csv` | 6-task baseline schedule |
-| `sample_change_tasks.csv` | CR1/CR2 Power BI tasks |
 | `projectsentinel.db` | Runtime SQLite (local) |
 | `uploads/<project_id>/` | Saved uploaded SOW bytes |
 
@@ -274,12 +267,14 @@ Paths relative to project root.
 | Path | Purpose |
 |---|---|
 | `conftest.py` | Temp DB + uploads; clear settings cache; no Groq key |
+| `helpers.py` | `FakeLLM`, canned model payloads, fixture paths |
+| `fixtures/` | `sow.txt`, `baseline_schedule.csv`, `change_tasks.csv` |
 | `test_document_parser.py` | TXT/PDF pages, rejection, retrieval budget |
-| `test_scope_guard.py` | Evidence, schema strictness, demo classify, CR persistence, fake LLM |
+| `test_scope_guard.py` | Evidence, schema strictness, classification with fake LLM, CR persistence |
 | `test_schedule_engine.py` | CPM, float, weekends, validation errors |
 | `test_cascade_guard.py` | 18→25 day scenario; baseline immutability; sanitizer |
 | `test_database.py` | Repository round-trips, filters, FK, baseline replace lock |
-| `test_integration.py` | Full demo workflow without Groq |
+| `test_integration.py` | Full workflow with a fake model |
 
 ---
 
@@ -302,7 +297,7 @@ Foreign keys enabled. Core tables:
 - `extracted_scope_json` (original extraction; kept forever)
 - `verified_scope_json` (PM-edited approved copy; nullable until approval)
 - `verification_status`: typically `EXTRACTED` or `APPROVED`
-- `extraction_source`: `demo` or `groq`
+- `extraction_source`: `groq`
 
 Same-file re-upload can reuse cached extraction by hash unless force re-extract.
 
@@ -381,11 +376,11 @@ Meaning of labels:
 ### 9.2 Project setup + ScopeGuard path
 
 1. **Create project** (name, client, description).
-2. Upload SOW PDF/TXT (or bundled Contoso sample).
+2. Upload SOW PDF/TXT.
 3. **Extract scope**
    - Parse pages locally.
    - If same SHA already extracted and not forced: return cached draft (no model call).
-   - Else Demo or Groq extraction (possibly batched by character budget).
+   - Else Groq extraction (possibly batched by character budget).
    - Validate every deliverable/exclusion quote against cited page; drop failures; warn.
    - Save upload bytes + baseline row (`EXTRACTED`).
 4. **Review** editable fields (deliverables table, exclusions table, text areas for assumptions/acceptance/constraints/change control).
@@ -402,7 +397,7 @@ Meaning of labels:
 3. Set project start date (YYYY-MM-DD). Weekend starts align to next Monday; note shown. Holidays **not** excluded.
 4. Calculate CPM; save baseline tasks (blocked if scenarios already exist).
 5. CascadeGuard: select CR; optionally edit predecessors; add proposed tasks; confirm; **Simulate**.
-6. Create scenario rows; calculate original + proposed; compare; mitigation (demo or Groq then sanitize); save impact; re-check baseline rows unchanged.
+6. Create scenario rows; calculate original + proposed; compare; mitigation (Groq, then sanitize); save impact; re-check baseline rows unchanged.
 7. Show charts, mitigation, PM decision box; download impact workbook.
 8. Change Register: filter CRs, update status, download CR/impact files.
 
@@ -438,7 +433,7 @@ These appear on Project Setup after extraction. They are **meant to come from th
 | Constraints | Delivery limits | Working days, cannot deploy before UAT |
 | Change-control terms | How unlisted work must be handled | “requires a written Change Request…” |
 
-Empty lists after extraction mean: the model/demo did not keep those lines (or the document lacked them). For long PDFs, keyword retrieval may miss later pages if they fit poorly in `REQUEST_CHAR_BUDGET` — PM should paste from the SOW into the review boxes before approving.
+Empty lists after extraction mean: the model did not return those lines or their quotations were rejected (or the document lacked them). For long PDFs, keyword retrieval may miss later pages if they fit poorly in `REQUEST_CHAR_BUDGET` — PM should paste from the SOW into the review boxes before approving.
 
 **Exclusions are not “everything not listed.”** Only explicit out-of-scope language. Unlisted work may still become OUT_OF_SCOPE if change-control requires a CR.
 
@@ -480,17 +475,16 @@ streamlit run app.py
 
 ## 12. How to use the product (operator guide)
 
-Recommended first-time path with bundled Contoso samples:
+Recommended path:
 
-1. Overview → create nothing yet; go to Project Setup.
-2. Create **SharePoint Online Migration** / **Contoso Healthcare**.
-3. Use bundled Contoso sample SOW → Extract → review six deliverables + Power BI exclusion → Approve.
-4. ScopeGuard → paste attendance dashboard request → Analyse → expect OUT_OF_SCOPE on sample → Generate CR → enter effort yourself → Save.
-5. Project Schedule → bundled sample schedule → start **2026-11-02** → Calculate and save (18 days).
-6. CascadeGuard → select CR → Load suggested Power BI activities → Set T5 predecessors to `T4, CR2` → confirm → Simulate (25 days / +7).
-7. Change Register → filter / download workbooks.
+1. Project Setup → create a project (name, client, description).
+2. Upload the SOW (PDF or TXT) → Extract → review deliverables and exclusions → edit → Approve.
+3. ScopeGuard → paste the client request → Analyse → if OUT_OF_SCOPE or AMBIGUOUS, Generate CR → enter effort yourself → Save.
+4. Project Schedule → load the project's starter plan or upload CSV/XLSX → set the start date → Calculate and save.
+5. CascadeGuard → select the CR → review or edit predecessors and proposed tasks → confirm → Simulate.
+6. Change Register → filter / download workbooks.
 
-Live demos: require a configured `groq.api_key`. If Groq is unavailable, show the error and retry later or use the fallback model toggle.
+A configured `groq.api_key` is required. If Groq is unavailable, the app shows the error; retry later or use the fallback model toggle.
 
 ---
 
@@ -500,7 +494,7 @@ Tests **never call Groq**. Use temp SQLite via `conftest.repo`.
 
 ### Document parser / retrieval
 
-- TXT page markers preserved (sample pages 1–4).
+- TXT page markers preserved (fixture pages 1–4).
 - PDF text extraction page alignment.
 - Empty/scanned PDF rejected.
 - Unsupported type / oversize rejected.
@@ -514,7 +508,7 @@ Tests **never call Groq**. Use temp SQLite via `conftest.repo`.
 - Verifiable quote keeps IN_SCOPE.
 - Fake LLM extraction then cache-by-hash avoids second call.
 - Wrong page number for a real quote → deliverable dropped.
-- Demo classifications on sample SOW: Power BI OUT_OF_SCOPE; version history IN_SCOPE; vague UX AMBIGUOUS; unlisted Power Apps OUT_OF_SCOPE via change control.
+- Fake-model classifications on the fixture SOW keep their labels when quotes verify: Power BI OUT_OF_SCOPE; version history IN_SCOPE; vague UX AMBIGUOUS; unlisted Power Apps OUT_OF_SCOPE via change control.
 - CR generation forbids commercial text; duplicates return existing CR; effort sets UNDER_REVIEW.
 - Classification without approved baseline raises `MissingBaselineError`.
 - Chunk consolidation renumbers deliverables/exclusions.
@@ -548,7 +542,7 @@ Tests **never call Groq**. Use temp SQLite via `conftest.repo`.
 
 ### Integration
 
-- Full demo workflow: extract → approve → classify → CR → schedule → scenario → impact → Excel bytes.
+- Full workflow with a fake model: extract → approve → classify → CR → schedule → scenario → impact → Excel bytes.
 - Agents share the same CR record in SQLite.
 
 ---
@@ -563,7 +557,7 @@ Tests **never call Groq**. Use temp SQLite via `conftest.repo`.
 6. **Do not add LangChain / vector DB / tool-calling loops** unless product requirements change deliberately.
 7. **Do not auto-switch models** on failure; surface and let the user choose fallback.
 8. **Do not email clients** from the app.
-9. **Label Demo vs Groq** in stored `source` fields and UI captions.
+9. **Keep the `source` field** on stored analyses and impact reports so a reader can see what produced them.
 10. **Prefer AppError subclasses** for user-facing failures; no stack traces in Streamlit.
 11. **Treat uploaded documents as untrusted** in prompts.
 12. **Tests must stay offline** with respect to Groq.
@@ -578,9 +572,8 @@ Tests **never call Groq**. Use temp SQLite via `conftest.repo`.
 - Task `status` is informational; not converted to remaining effort.
 - No email / Teams / Outlook integration.
 - Model never owns commercial terms; PM enters effort.
-- Demo classification is deterministic phrase matching — weaker on unusual documents than live Groq.
 - Long documents use keyword retrieval, not embeddings — can miss poorly keyworded pages; PM can edit baseline.
-- UI sized for demonstration schedules; CPM itself is general.
+- UI sized for small and mid-sized schedules; CPM itself is general.
 - Groq free-tier rate limits change; 429 requires manual retry.
 - Scanned PDFs with no text layer are rejected.
 
@@ -618,10 +611,9 @@ Tests **never call Groq**. Use temp SQLite via `conftest.repo`.
 
 | Doc | Use when |
 |---|---|
-| `README.md` | Install, quick demo, troubleshooting table |
+| `README.md` | Install, workflow, troubleshooting table |
 | `docs/architecture.md` | Layering, Mermaid flows, CPM math detail |
 | `docs/learning_guide.md` | Teaching explanation of agents, Pydantic, CPM |
-| `docs/demo_script.md` | Spoken live demo script |
 | **`docs/PROJECT_COMPLETE_GUIDE.md`** | Full handoff for humans/agents (this file) |
 
 ---
@@ -635,7 +627,7 @@ If you remember only this:
 3. Scope honesty = quote must be on the cited page.
 4. Schedule honesty = CPM in Python; model only comments afterward; sanitize day claims.
 5. Baseline tasks are immutable after scenarios exist.
-6. Offline `demo=True` exists for tests only; the UI is always live.
+6. There is no offline or canned mode; tests use a fake client.
 7. PM owns approval, effort, and any client communication.
 8. Contoso golden numbers: **18 → 25 working days (+7)** when Power BI tasks gate UAT.
 

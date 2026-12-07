@@ -90,13 +90,13 @@ A Pydantic model is a class that describes valid data. `ProjectScope` says a bas
 
 `model_validate` turns a dictionary into that class or raises. `model_dump` turns it back into a dictionary for SQLite. `extra="forbid"` means an unexpected key is an error rather than something we quietly ignore.
 
-The same models are used for offline test results from `demo_engine`. That path does not get a free pass on shape.
+The same models validate the canned payloads the fake client returns in tests, so a test payload cannot drift from the schema.
 
 ## 8. How a PDF becomes pages
 
 `parse_upload` checks the extension, the size, and the PDF header. PyMuPDF opens the bytes and `page.get_text("text")` returns the text layer. Page 1 is the first page in the file, even if a cover page is blank and skipped. Blank pages are counted in a warning. If every page is blank, extraction stops.
 
-A TXT upload is decoded as UTF-8. Lines like `--- PAGE 2 ---` start a new page. Without those markers the whole file is page 1. The sample agreement uses the markers so a text upload and the generated PDF agree on page numbers.
+A TXT upload is decoded as UTF-8. Lines like `--- PAGE 2 ---` start a new page. Without those markers the whole file is page 1. The test fixture agreement uses the markers so a text upload and a generated PDF agree on page numbers.
 
 The parser returns a `ParsedDocument`: file name, pages, metadata, warnings, and a SHA-256 of the bytes. That hash is the cache key.
 
@@ -128,9 +128,9 @@ The setup page shows the original extraction in a collapsed table and an editabl
 
 ## 12. How a request is compared
 
-The live call receives three blocks: the approved baseline JSON, the client request, and the relevant pages. The offline test engine does not call the model. It looks for a two-word phrase from the request inside an exclusion or a deliverable.
+The call receives three blocks: the approved baseline JSON, the client request, and the relevant pages.
 
-The Power BI sentence shares the phrase “power bi” with the exclusion on page 3, so the demo result is `OUT_OF_SCOPE` and the contradictory evidence is that exclusion sentence. A request to preserve version history shares “version history” with deliverable D4, so it is `IN_SCOPE`. “Please improve the user experience” names no deliverable, so it is `AMBIGUOUS` and asks a clarification question. A concrete Power Apps form is not excluded by name, but the change-control sentence says unlisted work needs a Change Request, so that result is `OUT_OF_SCOPE` with the change-control quote as supporting evidence and no fake exclusion.
+For example, a Power BI dashboard request against an agreement that lists Power BI as an exclusion should come back `OUT_OF_SCOPE`, with that exclusion sentence as contradictory evidence. A request to preserve version history, when a deliverable covers it, should come back `IN_SCOPE`. “Please improve the user experience” names no deliverable, so it should be `AMBIGUOUS` and ask a clarification question. A concrete Power Apps form is not excluded by name, but if the change-control sentence says unlisted work needs a Change Request, the result should be `OUT_OF_SCOPE` with the change-control quote as supporting evidence and no fake exclusion. Python then checks every quotation against the cited page.
 
 That last distinction matters. “We did not see it” is not the same sentence as “the agreement says unlisted work needs a change request,” and it is not the same as “the agreement forbids this.”
 
@@ -248,7 +248,7 @@ The mitigation prompt is allowed to discuss the figures it was given. It is not 
 
 That is why the approved baseline, the Change Request, and the impact run are in SQLite. Refreshing the browser does not remove them. The in-memory charts from the last simulation live in session state until you run the simulation again or restart the app. The workbook can still be downloaded from the register because the numbers were saved.
 
-The UI always passes `demo=False`. Tests pass `demo=True` into the agent constructor. That flag is not a hidden global that the repository checks.
+Tests give the agent constructor a fake client through its `llm` argument. That is not a hidden global that the repository checks.
 
 ## 26. How SQLite is shared
 
@@ -260,7 +260,7 @@ The UI always passes `demo=False`. Tests pass `demo=True` into the agent constru
 
 ScopeGuard inserts into `change_requests`. CascadeGuard lists that table for the selected project and stores `cr_id` on the scenario. The impact row points at the scenario, and the register joins back to the request. There is no message queue and no shared Python object between the two pages.
 
-The analysis JSON includes `"source": "demo"` or `"source": "groq"`. The impact report includes `mitigation_source` the same way. A workbook prints the source so a simulated draft is not presented as a live model review.
+The analysis JSON includes `"source": "groq"`. The impact report includes `mitigation_source` the same way. A workbook prints the source so a reader can see which model produced the draft.
 
 ## 28. How errors are handled
 
@@ -273,13 +273,13 @@ A rate-limit error does not delete the baseline you already saved. The next succ
 `pytest` collects `tests/`. `conftest.py` points uploads and the database at a temporary folder and clears the settings cache.
 
 - Parser tests build a PDF with PyMuPDF and also reject an empty one.
-- Scope tests use `FakeLLM`, which returns a dictionary and counts calls. A second extract of the same bytes must not increment the count.
+- Scope tests use `FakeLLM` from `tests/helpers.py`, which returns a dictionary and counts calls. A second extract of the same bytes must not increment the count.
 - A fake quotation is removed. A wrong page number is removed. An in-scope label with only a fake quote becomes ambiguous.
 - Schedule tests check earliest and latest dates, float, parallel paths, cycles, and the Monday-to-Friday offset.
-- Cascade tests load the sample CSV and the same rows from XLSX, build the Power BI scenario, and expect 18, 25, and 7.
+- Cascade tests load the fixture CSV and the same rows from XLSX, build the two-task scenario, and expect 18, 25, and 7.
 - The integration test walks extract, approve, classify, save, schedule, simulate, and both workbooks. The workbook bytes start with `PK`, which is the Excel zip header.
 
-None of these tests call Groq. A green run means the workflow and the arithmetic hold. It does not mean your API key has quota today. Try one live extraction when you are ready to spend a request, with the sample agreement, and compare it with the demo result. If the live model paraphrases a quote, the evidence gate will drop that item rather than show a sentence the file does not contain.
+None of these tests call Groq. A green run means the workflow and the arithmetic hold. It does not mean your API key has quota today. Try one live extraction when you are ready to spend a request. If the live model paraphrases a quote, the evidence gate will drop that item rather than show a sentence the file does not contain.
 
 ## 30. A path through the Contoso numbers
 

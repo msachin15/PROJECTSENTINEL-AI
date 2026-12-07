@@ -8,7 +8,6 @@ import streamlit as st
 from schemas.scope_models import Exclusion, ProjectScope, ScopeDeliverable
 from services.change_task_suggestions import ensure_project_change_tasks
 from services.project_schedules import ensure_project_schedule
-from services.sample_assets import ensure_sample_pdf, sample_sow_path
 from ui.common import (
     lines,
     page_header,
@@ -38,17 +37,8 @@ def render() -> None:
     if project is None:
         return
 
-    panel_start("Statement of Work", "Upload a PDF or TXT agreement, or load the Contoso sample.")
+    panel_start("Statement of Work", "Upload a PDF or TXT agreement to extract its scope.")
     uploaded = st.file_uploader("Upload a PDF or TXT agreement", type=["pdf", "txt"])
-    c1, c2 = st.columns([1, 1])
-    with c1:
-        if st.button("Use bundled Contoso sample", use_container_width=True):
-            st.session_state["sow_bytes"] = sample_sow_path().read_bytes()
-            st.session_state["sow_filename"] = sample_sow_path().name
-    with c2:
-        if st.button("Prepare sample PDF for upload practice", use_container_width=True):
-            path = ensure_sample_pdf()
-            st.success(f"Sample PDF written to {path.name}. You can upload it above.")
     if uploaded is not None:
         st.session_state["sow_bytes"] = uploaded.getvalue()
         st.session_state["sow_filename"] = uploaded.name
@@ -59,7 +49,7 @@ def render() -> None:
         payload = st.session_state.get("sow_bytes")
         filename = st.session_state.get("sow_filename", "")
         if not payload:
-            st.warning("Upload a file or use the bundled sample.")
+            st.warning("Upload a PDF or TXT agreement first.")
         else:
             with st.spinner("Extracting scope from the agreement…"):
                 try:

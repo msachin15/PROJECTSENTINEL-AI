@@ -1,44 +1,40 @@
-"""ScopeGuard tests with a fake model and the deterministic demo path."""
+"""ScopeGuard tests with a fake model. Nothing here calls Groq."""
 
 from __future__ import annotations
 
 import pytest
 
 from agents.scope_guard import ScopeGuardAgent
+from helpers import (
+    POWER_BI,
+    FakeLLM,
+    change_request_payload,
+    classify_by_request,
+    routed_llm,
+    sample_scope_payload,
+    sow_path,
+)
 from schemas.scope_models import EvidenceRef, Exclusion, ProjectScope, ScopeClassification, ScopeDeliverable
 from services.document_parser import parse_upload
 from services.errors import DocumentError, MissingBaselineError
 from services.evidence import validate_classification_evidence, validate_scope_evidence
-from services.llm_client import TokenUsage
-from services.sample_assets import sample_sow_path
 from services.schema_utils import strict_json_schema
 
-POWER_BI = (
-    "We also need a custom Power BI dashboard for employee attendance, integrated with our HR data. "
-    "Please include this in the current SharePoint migration project and complete it before deployment."
-)
 QUOTE = (
     "Migrate existing SharePoint document libraries from the Contoso Healthcare "
     "on-premises environment to SharePoint Online."
 )
 
 
-class FakeLLM:
-    """Stand-in for Groq. It returns a fixed payload and counts how many times it was called."""
+def _agent(repo) -> ScopeGuardAgent:
+    """An agent whose fake model extracts the fixture agreement and classifies by the request text."""
 
-    def __init__(self, payload):
-        """Store either a dict or a function that builds the next response."""
-
-        self.payload = payload
-        self.calls = 0
-        self.model = "fake"
-
-    def complete_structured(self, messages, response_model, schema_name):
-        """Validate the canned payload with the same Pydantic model the live client uses."""
-
-        self.calls += 1
-        data = self.payload(messages, response_model) if callable(self.payload) else self.payload
-        return response_model.model_validate(data), TokenUsage(12, 8, 20, "fake")
+    llm = routed_llm(
+        ProjectScope=sample_scope_payload(),
+        ScopeClassification=classify_by_request,
+        ChangeRequestContent=change_request_payload(),
+    )
+    return ScopeGuardAgent(repo, llm=llm)
 
 
 def _project(repo):
@@ -164,7 +160,7 @@ def test_extraction_uses_model_then_drops_bad_quotes(repo):
     """The model is called once, and a second upload of the same file reuses the saved extraction."""
 
     fake = FakeLLM(_scope())
-    agent = ScopeGuardAgent(repo, llm=fake, demo=False)
+    agent = ScopeGuardAgent(repo, llm=fake)
     project_id = _project(repo)
     body = f"--- PAGE 1 ---\nProject Name: SharePoint Online Migration\n{QUOTE}\n".encode()
     result = agent.extract_scope_baseline(project_id, "sow.txt", body)
@@ -180,7 +176,7 @@ def test_wrong_page_reference_is_rejected(repo):
     """A real sentence cited on the wrong page is still rejected."""
 
     fake = FakeLLM(_scope(page=9))
-    agent = ScopeGuardAgent(repo, llm=fake, demo=False)
+    agent = ScopeGuardAgent(repo, llm=fake)
     project_id = _project(repo)
     body = f"--- PAGE 1 ---\n{QUOTE}\n".encode()
     result = agent.extract_scope_baseline(project_id, "sow.txt", body)
@@ -188,19 +184,20 @@ def test_wrong_page_reference_is_rejected(repo):
     assert result["warnings"]
 
 
-def test_demo_classifications_on_sample_sow(repo):
-    """Demo Mode marks the Power BI request out of scope, version history in scope, and a vague request ambiguous."""
+def test_classifications_on_fixture_sow(repo):
+    """Verified quotations keep an out-of-scope, in-scope, and ambiguous result on the fixture agreement."""
 
-    agent = ScopeGuardAgent(repo, demo=True)
+    agent = _agent(repo)
     project_id = _project(repo)
-    extracted = agent.extract_scope_baseline(project_id, "sample_sow.txt", sample_sow_path().read_bytes())
+    extracted = agent.extract_scope_baseline(project_id, "sow.txt", sow_path().read_bytes())
     assert len(extracted["scope"].included_deliverables) == 6
     assert extracted["scope"].explicitly_excluded_items
+    assert extracted["warnings"] == []
     repo.save_verified_scope(extracted["baseline_id"], extracted["scope"].model_dump(), approve=True)
 
     outside = agent.classify_request(project_id, POWER_BI)
     assert outside["classification"].classification == "OUT_OF_SCOPE"
-    assert outside["source"] == "demo"
+    assert outside["source"] == "groq"
     assert outside["classification"].contradictory_evidence
     assert "Power BI" in outside["classification"].contradictory_evidence[0].quote
 
@@ -224,9 +221,9 @@ def test_demo_classifications_on_sample_sow(repo):
 def test_change_request_generation_persistence_and_duplicates(repo):
     """An out-of-scope draft can be saved once. Saving the same request again returns the existing id."""
 
-    agent = ScopeGuardAgent(repo, demo=True)
+    agent = _agent(repo)
     project_id = _project(repo)
-    extracted = agent.extract_scope_baseline(project_id, "sample_sow.txt", sample_sow_path().read_bytes())
+    extracted = agent.extract_scope_baseline(project_id, "sow.txt", sow_path().read_bytes())
     repo.save_verified_scope(extracted["baseline_id"], extracted["scope"].model_dump(), approve=True)
     classified = agent.classify_request(project_id, POWER_BI)
     with pytest.raises(DocumentError):
@@ -236,9 +233,9 @@ def test_change_request_generation_persistence_and_duplicates(repo):
             agent.classify_request(
                 project_id, "Please preserve document version history while migrating the libraries."
             )["classification"],
-            "demo",
+            "groq",
         )
-    draft = agent.generate_change_request(project_id, POWER_BI, classified["classification"], "demo")
+    draft = agent.generate_change_request(project_id, POWER_BI, classified["classification"], "groq")
     assert draft["estimated_effort"] == ""
     communication = draft["analysis"]["communication_draft"].casefold()
     assert "$" not in communication
@@ -257,7 +254,7 @@ def test_change_request_generation_persistence_and_duplicates(repo):
 def test_classification_requires_an_approved_baseline(repo):
     """Comparison is refused until the project manager approves a baseline."""
 
-    agent = ScopeGuardAgent(repo, demo=True)
+    agent = _agent(repo)
     project_id = _project(repo)
     with pytest.raises(MissingBaselineError):
         agent.classify_request(project_id, POWER_BI)
@@ -266,7 +263,7 @@ def test_classification_requires_an_approved_baseline(repo):
 def test_chunk_consolidation_renumbers_deliverables():
     """Merging two extraction batches renumbers deliverables and keeps the first copy of each item."""
 
-    agent = ScopeGuardAgent(repository=None, demo=True)
+    agent = ScopeGuardAgent(repository=None)
     first = ProjectScope(
         project_name="One",
         project_objectives=["First objective"],

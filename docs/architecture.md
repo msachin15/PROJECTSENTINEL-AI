@@ -13,7 +13,6 @@ flowchart TD
     parser[Document parser and retriever]
     evidence[Evidence checker]
     llm[GroqLLMClient]
-    demo[Demo engine]
     schedule[Schedule engine]
     repo[Repository]
     db[(SQLite)]
@@ -24,11 +23,9 @@ flowchart TD
     scope --> parser
     scope --> evidence
     scope --> llm
-    scope --> demo
     scope --> repo
     cascade --> schedule
     cascade --> llm
-    cascade --> demo
     cascade --> repo
     repo --> db
 ```
@@ -105,7 +102,7 @@ Matched deliverable ids that are not in the approved baseline are removed.
 sequenceDiagram
     participant PM as Project manager
     participant SG as ScopeGuard
-    participant G as Groq or demo engine
+    participant G as Groq
     participant DB as SQLite
 
     PM->>SG: Upload SOW
@@ -122,7 +119,7 @@ sequenceDiagram
     SG->>DB: Insert change request
 ```
 
-The model may suggest a title, an explanation, deliverable names, and task names. It has no field for hours, money, or a promised date. Paragraphs that still contain a currency amount or a guaranteed date are removed before save. The effort box starts empty. Status becomes `UNDER_REVIEW` only after the project manager types an effort note. Otherwise the row stays `DRAFT`.
+The model may suggest a title, an explanation, deliverable names, and two to four request-specific tasks, each with a relative size (`SMALL`, `MEDIUM`, `LARGE`). Python maps a size to editable default working days (1, 2, 3), caps the chain at four tasks, drops duplicates, and makes the acceptance-testing task wait for the last new task by default, so CascadeGuard shows a cautious but bounded delay. The project manager can edit every duration and predecessor before simulating. The model has no field for hours, money, or a promised date. Paragraphs that still contain a currency amount or a guaranteed date are removed before save. The effort box starts empty. Status becomes `UNDER_REVIEW` only after the project manager types an effort note. Otherwise the row stays `DRAFT`.
 
 The same request text is not inserted twice unless the earlier row was rejected.
 
@@ -184,7 +181,7 @@ flowchart LR
 
 `simulate_change` reads the baseline, calculates both schedules, and reads the baseline again. If the second read differs, the run stops. The test `test_scenario_keeps_the_database_baseline` locks T5’s saved predecessor as `T4` after the scenario has changed it to `T4, CR2`.
 
-Mitigation text is produced from the comparison. In live mode the prompt receives the calculated JSON and forbids new day counts. `sanitize_mitigation` then deletes a sentence that claims a saving in days, and replaces a day count that does not appear in the calculated schedule. Demo mode uses the same calculated difference in its summary and does not claim that an option will save a stated number of days. Testing an option means editing the scenario and running the scheduler again.
+Mitigation text is produced from the comparison. The prompt receives the calculated JSON and forbids new day counts. `sanitize_mitigation` then deletes a sentence that claims a saving in days, and replaces a day count that does not appear in the calculated schedule. Testing an option means editing the scenario and running the scheduler again.
 
 ## Reports
 
@@ -202,4 +199,4 @@ The dashboard counts tasks, pending requests, and approved requests with SQL. It
 
 Expected problems are `AppError` subclasses: missing key, unavailable model, rate limit, bad model output, unreadable document, invalid schedule, missing baseline. The page shows that message. Unexpected exceptions are logged and the page shows a short sentence without a traceback.
 
-The Streamlit UI always constructs agents with `demo=False`. A failed Groq call surfaces as an error; the app does not silently fall back to the offline demo engine. That engine remains available to tests via `demo=True`.
+A failed Groq call surfaces as an error. The app does not substitute canned output. Tests pass a fake client into the agent constructor instead.

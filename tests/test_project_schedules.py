@@ -9,7 +9,7 @@ from services.project_schedules import (
 )
 
 
-def test_sharepoint_project_uses_contoso_sample():
+def test_sharepoint_project_gets_migration_starter():
     tasks = starter_tasks_for_project("SharePoint Online Migration", "Contoso Healthcare migration")
     assert tasks[0]["task_name"] == "Project Discovery"
     assert tasks[3]["task_name"] == "Document Migration"

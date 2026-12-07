@@ -7,8 +7,6 @@ ProjectSentinel AI helps a project manager answer two questions before accepting
 1. **ScopeGuard** — was this request already in the Statement of Work?
 2. **CascadeGuard** — if we accept it, what happens to the schedule?
 
-The demonstration project is fictional: Contoso Healthcare is migrating document libraries to SharePoint Online, and then asks for a Power BI attendance dashboard.
-
 ## The business problem
 
 Consulting teams often accept “small” additions after a project has started. A dashboard, an integration, or an extra workflow can sit on the path to user acceptance testing and move the deployment date. The cost is not only effort. It is a missed commitment.
@@ -129,22 +127,19 @@ Open the URL Streamlit prints, usually `http://localhost:8501`.
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The tests mock or bypass Groq. They do not need an API key. The schedule test checks that the Contoso graph calculates 18 working days originally and 25 after the Power BI tasks are inserted before UAT. That 7-day difference is computed, not stored as a constant.
+The tests use a fake Groq client with fixture files in `tests/fixtures/`. They do not need an API key. The schedule tests check that a six-task baseline calculates 18 working days and 25 after two proposed tasks are inserted before UAT. That 7-day difference is computed, not stored as a constant.
 
-## Sample scenario
+## Typical workflow
 
-1. Create a project named **SharePoint Online Migration** for **Contoso Healthcare**.
-2. On Project Setup, choose **Use bundled Contoso sample**, then **Extract scope**. Review the six deliverables and the Power BI exclusion. Approve the baseline.
-3. On ScopeGuard, paste the attendance-dashboard request and choose **Analyse request**. The sample is out of scope because the agreement excludes Power BI and HR attendance work.
-4. Generate the Change Request, enter an effort note yourself, and save it. Download the workbook if you want the paper trail.
-5. On Project Schedule, choose **Use bundled sample schedule**, keep the start date **2 November 2026**, and calculate. The baseline is 18 working days and finishes on 25 November 2026.
-6. On CascadeGuard, select the Change Request, choose **Load suggested Power BI activities**, then **Set T5 predecessors to T4, CR2**. Confirm the scenario and simulate.
-7. The proposed duration is 25 working days, finishing on 4 December 2026. The driving critical path runs through the new dashboard tasks into UAT and deployment.
-8. Open Change Register to filter the request and download the impact workbook.
+1. On Project Setup, create a project (name, client, description).
+2. Upload the Statement of Work (PDF or TXT) and choose **Extract scope**. Review the deliverables and exclusions, edit anything the model missed, and approve the baseline.
+3. On ScopeGuard, paste the client's request and choose **Analyse request**. If it is out of scope or ambiguous, generate a Change Request, enter an effort note yourself, and save it.
+4. On Project Schedule, load the project's starter plan or upload a CSV/XLSX, set the start date, and calculate and save the baseline.
+5. On CascadeGuard, select the Change Request, review or edit the proposed tasks and dependencies, confirm, and simulate.
+6. Review the duration difference, critical paths, and mitigation options. Record your decision and download the impact workbook.
+7. Open Change Register to filter requests and download workbooks.
 
-For a live audience, follow `docs/demo_script.md`. Make sure `groq.api_key` is set before the walkthrough.
-
-Automated tests still exercise a deterministic offline path (`services/demo_engine.py` with `demo=True` on the agents). That path is not exposed in the Streamlit UI.
+A live run needs `groq.api_key` to be set.
 
 ## Troubleshooting
 
@@ -164,8 +159,7 @@ Automated tests still exercise a deterministic offline path (`services/demo_engi
 - Task status is displayed. It is not turned into remaining duration.
 - The app does not email the client. The project manager reviews the draft.
 - The model never writes a price, a budget, or a guaranteed date into the saved commercial position. Effort is typed by the project manager.
-- Demo classification is a deterministic reading of the baseline, not a substitute for the live model on an unusual document.
-- Long schedules are supported by the same CPM code, but the interface is aimed at the demonstration size.
+- Long schedules are supported by the same CPM code, but the interface is aimed at small and mid-sized plans.
 - Groq strict mode and tool calling are not combined. Python runs every tool after the model returns.
 
 ## Repository map
@@ -178,9 +172,8 @@ Automated tests still exercise a deterministic offline path (`services/demo_engi
 | `services/schedule_engine.py` | Working days and Critical Path Method |
 | `services/document_parser.py` | PDF and TXT extraction |
 | `services/evidence.py` | Quotation checks |
-| `services/demo_engine.py` | Labelled offline behaviour |
 | `database/` | SQLite schema and repository |
 | `prompts/` | Instructions sent to the model |
 | `ui/` | One module per page |
-| `tests/` | Parser, scope, schedule, database, and full workflow |
-| `docs/` | Architecture, learning guide, and CEO script |
+| `tests/` | Parser, scope, schedule, database, and full workflow (fake model, fixtures in `tests/fixtures/`) |
+| `docs/` | Architecture, learning guide, and complete project guide |

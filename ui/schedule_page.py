@@ -15,8 +15,6 @@ from services.project_schedules import (
     starter_tasks_for_project,
     write_project_schedule,
 )
-from services.sample_assets import sample_schedule_path
-from services.scenario_service import schedule_template_csv
 from ui.common import cascade_agent, page_header, panel_end, panel_start, repository, selected_project, show_error, workflow_steps
 
 
@@ -34,32 +32,14 @@ def render() -> None:
         return
     ensure_project_schedule(project["project_id"], project["project_name"], project.get("description") or "")
     starter_label = schedule_label_for_project(project["project_name"], project.get("description") or "")
-    panel_start("Load a schedule", "Use the project starter, the Contoso demo CSV, or your own file.")
-    st.download_button(
-        "Download Contoso SharePoint sample CSV",
-        data=schedule_template_csv(),
-        file_name="sample_project.csv",
-        mime="text/csv",
-        help="This download is the Contoso SharePoint migration demo file. Prefer the project starter below for other projects.",
-        use_container_width=True,
-    )
+    panel_start("Load a schedule", "Use the project's starter plan, or upload your own CSV or XLSX file.")
     uploaded = st.file_uploader("Upload CSV or XLSX", type=["csv", "xlsx"])
-    col_a, col_b = st.columns(2)
-    use_project_starter = col_a.button(f"Use {starter_label}", use_container_width=True)
-    use_contoso = col_b.button("Use Contoso SharePoint sample", use_container_width=True)
-    if use_project_starter or use_contoso or uploaded is not None:
+    use_project_starter = st.button(f"Use {starter_label}", use_container_width=True)
+    if use_project_starter or uploaded is not None:
         try:
             if use_project_starter:
                 tasks = starter_tasks_for_project(project["project_name"], project.get("description") or "")
                 write_project_schedule(project["project_id"], tasks)
-                filename = "baseline_schedule.csv"
-            elif use_contoso:
-                tasks = cascade_agent().load_project_schedule(
-                    sample_schedule_path().name,
-                    sample_schedule_path().read_bytes(),
-                )
-                write_project_schedule(project["project_id"], tasks)
-                filename = sample_schedule_path().name
             else:
                 payload, filename = uploaded.getvalue(), uploaded.name
                 tasks = cascade_agent().load_project_schedule(filename, payload)

@@ -1,8 +1,7 @@
 """Project-specific starter schedules.
 
-The Contoso SharePoint CSV remains the demo template. Other projects get a starter
-plan that matches their name and description so CascadeGuard does not reuse the
-SharePoint task list by accident.
+Each project gets a starter plan that matches its name and description so
+CascadeGuard does not reuse another project's task list by accident.
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 from config import get_settings
-from services.sample_assets import sample_schedule_path
 from services.scenario_service import load_schedule_file
 
 _HEADER = ("task_id", "task_name", "duration_days", "predecessors", "owner", "status")
@@ -26,10 +24,32 @@ def project_schedule_path(project_id: str) -> Path:
     return get_settings().uploads_dir / project_id / "baseline_schedule.csv"
 
 
-def contoso_sharepoint_tasks() -> list[dict[str, Any]]:
-    """Bundled Contoso SharePoint migration schedule."""
+def sharepoint_migration_tasks() -> list[dict[str, Any]]:
+    """Starter plan for a SharePoint document-library migration."""
 
-    return load_schedule_file(sample_schedule_path().name, sample_schedule_path().read_bytes())
+    rows = [
+        ("T1", "Project Discovery", 2, "Rahul", "Completed"),
+        ("T2", "Tenant Architecture", 3, "Ankit", "Completed"),
+        ("T3", "SharePoint Configuration", 4, "Rohan", "Completed"),
+        ("T4", "Document Migration", 5, "Priya", "In Progress"),
+        ("T5", "User Acceptance Testing", 3, "Team", "Not Started"),
+        ("T6", "Production Deployment", 1, "Rahul", "Not Started"),
+    ]
+    tasks: list[dict[str, Any]] = []
+    previous = ""
+    for task_id, name, duration, owner, status in rows:
+        tasks.append(
+            {
+                "task_id": task_id,
+                "task_name": name,
+                "duration_days": duration,
+                "predecessors": [previous] if previous else [],
+                "owner": owner,
+                "status": status,
+            }
+        )
+        previous = task_id
+    return tasks
 
 
 def starter_tasks_for_project(project_name: str, description: str = "") -> list[dict[str, Any]]:
@@ -37,7 +57,7 @@ def starter_tasks_for_project(project_name: str, description: str = "") -> list[
 
     text = f"{project_name} {description}".casefold()
     if _looks_like_sharepoint(text):
-        return contoso_sharepoint_tasks()
+        return sharepoint_migration_tasks()
     if _looks_like_ai_support(text):
         return _chain(
             [
@@ -120,7 +140,7 @@ def schedule_label_for_project(project_name: str, description: str = "") -> str:
 
     text = f"{project_name} {description}".casefold()
     if _looks_like_sharepoint(text):
-        return "Contoso SharePoint sample schedule"
+        return "SharePoint migration starter schedule"
     if _looks_like_ai_support(text):
         return "AI support starter schedule"
     if _looks_like_crm(text):

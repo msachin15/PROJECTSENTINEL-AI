@@ -320,7 +320,6 @@ def scope_agent() -> ScopeGuardAgent:
 
     return ScopeGuardAgent(
         repository(),
-        demo=False,
         use_fallback=bool(st.session_state.get("use_fallback")),
     )
 
@@ -330,7 +329,6 @@ def cascade_agent() -> CascadeGuardAgent:
 
     return CascadeGuardAgent(
         repository(),
-        demo=False,
         use_fallback=bool(st.session_state.get("use_fallback")),
     )
 
@@ -376,9 +374,6 @@ def show_source(source: str | None, usage=None) -> None:
     if source == "groq":
         model = usage.model if usage is not None else get_settings().groq_model
         st.caption(f"Source: live Groq response from `{model}`.")
-    elif source == "demo":
-        # Older saved rows may still carry this label from previous runs.
-        st.caption("Source: previously saved simulated response.")
     if usage is not None:
         st.caption(
             f"Token usage: {usage.prompt_tokens} prompt · {usage.completion_tokens} completion · "

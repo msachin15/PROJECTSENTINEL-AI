@@ -50,13 +50,6 @@ def load_schedule_file(filename: str, payload: bytes) -> list[dict]:
     return tasks
 
 
-def schedule_template_csv() -> str:
-    """Return the bundled sample schedule so the schedule page can offer it as a download."""
-
-    path = Path(__file__).resolve().parent.parent / "data" / "sample_project.csv"
-    return path.read_text(encoding="utf-8")
-
-
 def assemble_scenario_tasks(
     baseline_tasks: list[dict],
     proposed_tasks: list[dict],

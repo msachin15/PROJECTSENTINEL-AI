@@ -18,7 +18,6 @@ from schemas.schedule_models import (
     ScheduleResult,
     TaskDateChange,
 )
-from services import demo_engine
 from services.errors import AppError, ScheduleValidationError
 from services.llm_client import GroqLLMClient, read_prompt
 from services.mitigation import allowed_day_numbers, sanitize_mitigation
@@ -43,13 +42,10 @@ class CascadeGuardAgent:
         self,
         repository: Repository,
         llm: GroqLLMClient | None = None,
-        demo: bool = False,
         use_fallback: bool = False,
     ) -> None:
         self.repository = repository
         self.llm = llm
-        # Demo mode skips Groq and uses the deterministic engine instead.
-        self.demo = demo
         # When set, the next live call uses the fallback model rather than the primary one.
         self.use_fallback = use_fallback
 
@@ -280,11 +276,9 @@ class CascadeGuardAgent:
     ) -> tuple[MitigationResult, str, list[str]]:
         """Ask for qualitative options, then drop any day-saving claim the scheduler did not produce.
 
-        Returns the cleaned advice, a source label (``demo`` or ``groq``), and notes about removed sentences.
+        Returns the cleaned advice, a source label (``groq``), and notes about removed sentences.
         """
 
-        if self.demo:
-            return demo_engine.mitigation_from_comparison(comparison), "demo", []
         messages = [
             {"role": "system", "content": read_prompt("mitigation_prompt.txt")},
             {
@@ -356,8 +350,7 @@ class CascadeGuardAgent:
     def _client(self) -> GroqLLMClient:
         """Reuse a Groq client, or build one for the primary or fallback model.
 
-        Demo mode never reaches this. The fallback is used only when the sidebar switch is on,
-        and only when it names a different model.
+        The fallback is used only when the sidebar switch is on, and only when it names a different model.
         """
 
         if self.llm is not None:

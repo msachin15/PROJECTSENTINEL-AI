@@ -1,1 +1,1 @@
-"""Services: parsing, scheduling, Groq access, reports and demo responses."""
+"""Services: parsing, scheduling, Groq access and reports."""

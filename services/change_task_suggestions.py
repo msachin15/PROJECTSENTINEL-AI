@@ -1,8 +1,7 @@
 """Per-project suggested change tasks for CascadeGuard.
 
-The Contoso Power BI CSV in ``data/sample_change_tasks.csv`` stays as a demo
-template. Each project keeps its own file under the uploads folder so switching
-projects does not reuse another project's proposed tasks.
+Each project keeps its own file under the uploads folder so switching projects
+does not reuse another project's proposed tasks.
 """
 
 from __future__ import annotations
@@ -13,14 +12,15 @@ from pathlib import Path
 from typing import Any
 
 from config import get_settings
-from services.sample_assets import sample_change_path
 from services.scenario_service import load_schedule_file
 
 _HEADER = ("task_id", "task_name", "duration_days", "predecessors", "owner", "status")
-_POWER_BI_NAMES = {
-    "power bi dashboard development",
-    "dashboard testing",
-}
+
+# Default working days for the model's relative sizes. They are editable starting points, not estimates.
+SIZE_DAYS = {"SMALL": 1, "MEDIUM": 2, "LARGE": 3}
+DEFAULT_DAYS = 2
+# A change that needs more than a handful of new tasks should be re-planned, not guessed at.
+MAX_PROPOSED_TASKS = 4
 
 
 def project_change_tasks_path(project_id: str) -> Path:
@@ -69,23 +69,20 @@ def suggested_tasks_for_change(
     Preference order:
     1. Structured ``proposed_tasks`` already stored on the Change Request analysis
     2. Task names from the Change Request, turned into a short chain
-    3. Contoso Power BI template when the request is the Power BI attendance demo
+    3. Whatever was last saved for the project
     """
 
     analysis = change.get("analysis") or {}
     structured = analysis.get("proposed_tasks") or []
     if structured:
-        tasks = [_normalise_task(item, index) for index, item in enumerate(structured, start=1)]
+        tasks = [
+            _normalise_task(item, index)
+            for index, item in enumerate(structured[:MAX_PROPOSED_TASKS], start=1)
+        ]
         write_project_change_tasks(project_id, tasks)
         return tasks
 
     names = [str(name).strip() for name in (analysis.get("proposed_task_names") or []) if str(name).strip()]
-    request = f"{change.get('request_title', '')} {change.get('request_description', '')}"
-    if _is_power_bi_request(request, names):
-        tasks = contoso_power_bi_tasks()
-        write_project_change_tasks(project_id, tasks)
-        return tasks
-
     if names:
         tasks = tasks_from_names(names, baseline_tasks or [])
         write_project_change_tasks(project_id, tasks)
@@ -97,24 +94,29 @@ def suggested_tasks_for_change(
     return []
 
 
-def tasks_from_names(names: list[str], baseline_tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Turn proposed task names into a simple CR1 → CR2 → … chain.
+def tasks_from_proposals(
+    proposals: list[Any],
+    baseline_tasks: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Turn proposed tasks into a short CR1 → CR2 → … chain with sensible default durations.
 
-    The first new task waits on the baseline task that UAT currently waits on,
-    or on the last baseline task when no UAT-like task exists. Durations stay
-    editable defaults; the project manager can change them before simulating.
+    Each proposal is either a name or a ``{"name", "size"}`` mapping. A size maps to default
+    working days (SMALL 1, MEDIUM 2, LARGE 3); a bare name gets two days. Only the first
+    ``MAX_PROPOSED_TASKS`` are used, because a long invented chain is the usual reason a
+    simulated delay looks unrealistic. The first new task waits on the baseline task that the
+    UAT-like task waits on. Durations stay editable; the project manager can change them.
     """
 
+    cleaned = _clean_proposals(proposals)[:MAX_PROPOSED_TASKS]
     anchor = _default_anchor_predecessor(baseline_tasks)
     tasks: list[dict[str, Any]] = []
-    for index, name in enumerate(names, start=1):
-        task_id = f"CR{index}"
+    for index, (name, days) in enumerate(cleaned, start=1):
         predecessors = [anchor] if index == 1 and anchor else ([f"CR{index - 1}"] if index > 1 else [])
         tasks.append(
             {
-                "task_id": task_id,
+                "task_id": f"CR{index}",
                 "task_name": name,
-                "duration_days": 2 if index == 1 else 3,
+                "duration_days": days,
                 "predecessors": predecessors,
                 "owner": "",
                 "status": "Not Started",
@@ -123,51 +125,86 @@ def tasks_from_names(names: list[str], baseline_tasks: list[dict[str, Any]]) -> 
     return tasks
 
 
-def contoso_power_bi_tasks() -> list[dict[str, Any]]:
-    """Return the bundled Contoso Power BI proposed tasks."""
+def tasks_from_names(names: list[str], baseline_tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Same chain as ``tasks_from_proposals`` for names that carry no size hint."""
 
-    return load_schedule_file(sample_change_path().name, sample_change_path().read_bytes())
+    return tasks_from_proposals(list(names), baseline_tasks)
 
 
 def build_proposed_tasks_for_draft(
     request_text: str,
-    proposed_task_names: list[str],
+    proposals: list[Any],
     baseline_tasks: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Create structured proposed tasks when a Change Request draft is generated."""
+    """Create structured proposed tasks when a Change Request draft is generated.
 
-    names = [name.strip() for name in proposed_task_names if str(name).strip()]
-    if _is_power_bi_request(request_text, names):
-        return contoso_power_bi_tasks()
-    if names:
-        return tasks_from_names(names, baseline_tasks or [])
-    return []
+    ``request_text`` is accepted so callers keep one signature; the chain comes from the proposals.
+    """
+
+    return tasks_from_proposals(proposals, baseline_tasks or [])
 
 
-def _is_power_bi_request(request: str, names: list[str]) -> bool:
-    lowered = request.casefold()
-    if "power bi" in lowered and ("attendance" in lowered or "hr" in lowered):
-        return True
-    normalised = {name.casefold() for name in names}
-    return _POWER_BI_NAMES.issubset(normalised) or normalised == _POWER_BI_NAMES
+def suggested_predecessor_overrides(
+    baseline_tasks: list[dict[str, Any]],
+    proposed_tasks: list[dict[str, Any]],
+) -> dict[str, list[str]]:
+    """Predecessor edit that makes the baseline's UAT-like task wait for the last new task.
+
+    This is the cautious default: the change gates acceptance testing, so the new chain is
+    on the critical path. If the work can run in parallel, the project manager removes it.
+    Returns an empty mapping when there is nothing to wire.
+    """
+
+    if not baseline_tasks or not proposed_tasks:
+        return {}
+    gate = _gate_task(baseline_tasks)
+    if gate is None:
+        return {}
+    last_id = str(proposed_tasks[-1]["task_id"])
+    existing = [str(item) for item in (gate.get("predecessors") or [])]
+    if last_id in existing:
+        return {}
+    return {str(gate["task_id"]): existing + [last_id]}
+
+
+def _clean_proposals(proposals: list[Any]) -> list[tuple[str, int]]:
+    """Normalise names and sizes into ``(name, default_days)`` pairs, dropping blanks and duplicates."""
+
+    result: list[tuple[str, int]] = []
+    seen: set[str] = set()
+    for item in proposals:
+        if isinstance(item, dict):
+            name = str(item.get("name") or item.get("task_name") or "").strip()
+            size = str(item.get("size") or "").strip().upper()
+        else:
+            name, size = str(item).strip(), ""
+        key = name.casefold()
+        if not name or key in seen:
+            continue
+        seen.add(key)
+        result.append((name, SIZE_DAYS.get(size, DEFAULT_DAYS)))
+    return result
+
+
+def _gate_task(baseline_tasks: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The task that new work should hold up: the UAT-like task, else a deploy-like one, that has predecessors."""
+
+    for words in (("uat", "acceptance"), ("deploy", "go-live")):
+        for task in baseline_tasks:
+            name = str(task.get("task_name", "")).casefold()
+            if any(word in name for word in words) and (task.get("predecessors") or []):
+                return task
+    return None
 
 
 def _default_anchor_predecessor(baseline_tasks: list[dict[str, Any]]) -> str:
+    """Id of the baseline task the first new task should follow."""
+
     if not baseline_tasks:
         return ""
-    for task in baseline_tasks:
-        name = str(task.get("task_name", "")).casefold()
-        if "uat" in name or "acceptance" in name:
-            preds = task.get("predecessors") or []
-            if preds:
-                return str(preds[0])
-    # Prefer the task before a terminal deploy/go-live when the chain is linear.
-    for task in baseline_tasks:
-        name = str(task.get("task_name", "")).casefold()
-        if "deploy" in name or "go-live" in name:
-            preds = task.get("predecessors") or []
-            if preds:
-                return str(preds[0])
+    gate = _gate_task(baseline_tasks)
+    if gate is not None:
+        return str(gate["predecessors"][0])
     return str(baseline_tasks[-1]["task_id"])
 
 

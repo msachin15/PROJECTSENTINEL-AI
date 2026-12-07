@@ -5,16 +5,16 @@ from __future__ import annotations
 import pymupdf
 import pytest
 
+from helpers import sow_path, write_sow_pdf
 from services.document_parser import parse_upload
 from services.document_retriever import batch_pages, select_pages
 from services.errors import DocumentError
-from services.sample_assets import ensure_sample_pdf, sample_sow_path
 
 
 def test_txt_preserves_page_numbers():
-    """Page markers in the sample text file become real page numbers."""
+    """Page markers in the fixture text file become real page numbers."""
 
-    document = parse_upload("sample_sow.txt", sample_sow_path().read_bytes(), 2_000_000)
+    document = parse_upload("sow.txt", sow_path().read_bytes(), 2_000_000)
     numbers = [page.page_number for page in document.pages]
     assert numbers == [1, 2, 3, 4]
     assert "Included Deliverables" in document.pages[1].text
@@ -24,7 +24,7 @@ def test_txt_preserves_page_numbers():
 def test_pdf_text_extraction_and_page_numbers(tmp_path):
     """A text-based PDF keeps one page of text per PDF page."""
 
-    pdf_path = ensure_sample_pdf(tmp_path / "sample.pdf")
+    pdf_path = write_sow_pdf(tmp_path / "sample.pdf")
     document = parse_upload(pdf_path.name, pdf_path.read_bytes(), 2_000_000)
     assert document.file_type == "pdf"
     assert [page.page_number for page in document.pages] == [1, 2, 3, 4]

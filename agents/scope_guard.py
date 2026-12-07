@@ -1,7 +1,7 @@
 """ScopeGuard coordinates document extraction, baseline approval and change requests.
 
 Groq classifies and drafts text. Python validates quotations, assigns ids and
-writes SQLite rows. Demo Mode uses the deterministic engine instead of Groq.
+writes SQLite rows.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from config import get_settings
 from database.repository import Repository
 from schemas.change_request_models import ChangeRequestContent
 from schemas.scope_models import ProjectScope, ScopeClassification
-from services import demo_engine
 from services.change_task_suggestions import build_proposed_tasks_for_draft, write_project_change_tasks
 from services.document_parser import PageText, ParsedDocument, parse_upload, save_upload
 from services.document_retriever import batch_pages, keywords_from_text, select_pages
@@ -42,13 +41,10 @@ class ScopeGuardAgent:
         self,
         repository: Repository,
         llm: GroqLLMClient | None = None,
-        demo: bool = False,
         use_fallback: bool = False,
     ) -> None:
         self.repository = repository
         self.llm = llm
-        # Demo mode reads the document with rules instead of calling Groq.
-        self.demo = demo
         # When set, the next live call uses the fallback model rather than the primary one.
         self.use_fallback = use_fallback
 
@@ -76,13 +72,8 @@ class ScopeGuardAgent:
                     "cached": True,
                     "document_warnings": document.warnings,
                 }
-        if self.demo:
-            scope = demo_engine.extract_scope_from_pages(document.pages)
-            source = "demo"
-            usage = None
-        else:
-            scope, usage = self._extract_with_groq(document)
-            source = "groq"
+        scope, usage = self._extract_with_groq(document)
+        source = "groq"
         # Drop any deliverable or exclusion whose quotation is not on the cited page.
         scope, warnings = self.validate_scope_evidence(scope, document)
         stored_path = save_upload(settings.uploads_dir, project_id, document.filename, payload)
@@ -162,13 +153,8 @@ class ScopeGuardAgent:
             )
         document = _document_from_baseline(baseline)
         scope = ProjectScope.model_validate(baseline["verified_scope"])
-        if self.demo:
-            classification = demo_engine.classify_request(scope, request_text, document.pages)
-            source = "demo"
-            usage = None
-        else:
-            classification, usage = self._classify_with_groq(scope, request_text, document)
-            source = "groq"
+        classification, usage = self._classify_with_groq(scope, request_text, document)
+        source = "groq"
         payload, warnings = validate_classification_evidence(classification.model_dump(), document)
         # Drop matched deliverables the model named that are not in the approved baseline.
         known = {item.deliverable_id for item in scope.included_deliverables}
@@ -190,21 +176,15 @@ class ScopeGuardAgent:
             raise DocumentError(
                 "This request was classified as in scope. A Change Request is available for out-of-scope or ambiguous requests."
             )
-        if self.demo:
-            content = demo_engine.change_request_content(classification, request_text)
-        else:
-            content, _usage = self._change_request_with_groq(classification, request_text)
+        content, _usage = self._change_request_with_groq(classification, request_text)
         # Prices and guaranteed dates are stripped before the draft is shown or saved.
         communication, stripped = strip_commercial_claims(content.client_communication_draft)
         notes = content.pm_review_notes
         if stripped:
             notes = notes + " Commercial wording inserted by the model was removed."
         baseline_tasks = self.repository.list_tasks(project_id)
-        proposed_tasks = build_proposed_tasks_for_draft(
-            request_text,
-            content.proposed_task_names,
-            baseline_tasks,
-        )
+        proposals = [item.model_dump() for item in content.proposed_tasks]
+        proposed_tasks = build_proposed_tasks_for_draft(request_text, proposals, baseline_tasks)
         return {
             "project_id": project_id,
             "request_title": content.request_title,
@@ -217,7 +197,7 @@ class ScopeGuardAgent:
                 "classification": classification.model_dump(),
                 "analysis_explanation": content.analysis_explanation,
                 "proposed_deliverables": [item.model_dump() for item in content.proposed_additional_deliverables],
-                "proposed_task_names": content.proposed_task_names,
+                "proposed_task_names": [item["task_name"] for item in proposed_tasks],
                 "proposed_tasks": proposed_tasks,
                 "communication_draft": communication,
                 "pm_review_notes": notes,

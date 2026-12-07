@@ -8,16 +8,16 @@ import pandas as pd
 import pytest
 
 from agents.cascade_guard import CascadeGuardAgent
+from helpers import baseline_schedule_path, change_tasks_path, mitigation_payload, routed_llm
 from services.errors import ScheduleValidationError
 from services.mitigation import allowed_day_numbers, sanitize_mitigation
-from services.sample_assets import sample_change_path, sample_schedule_path
 from services.scenario_service import assemble_scenario_tasks, load_schedule_file
 from services.schedule_engine import calculate_schedule
 from schemas.schedule_models import MitigationOption, MitigationResult
 
 
 def _project(repo):
-    """A project that already has the demonstration start date."""
+    """A project that already has a start date."""
 
     project_id = repo.create_project(
         "SharePoint Online Migration",
@@ -45,7 +45,7 @@ def _change(repo, project_id):
 def _power_bi_tasks(baseline):
     """Baseline plus the Power BI tasks, with user acceptance testing waiting on the new work."""
 
-    proposed = load_schedule_file(sample_change_path().name, sample_change_path().read_bytes())
+    proposed = load_schedule_file(change_tasks_path().name, change_tasks_path().read_bytes())
     overrides = {task["task_id"]: list(task["predecessors"]) for task in baseline}
     overrides["T5"] = ["T4", "CR2"]
     return assemble_scenario_tasks(baseline, proposed, overrides)
@@ -54,8 +54,8 @@ def _power_bi_tasks(baseline):
 def test_csv_and_xlsx_load_the_same_schedule():
     """The same table loaded as CSV or XLSX produces the same task ids and predecessors."""
 
-    csv_tasks = load_schedule_file("sample_project.csv", sample_schedule_path().read_bytes())
-    frame = pd.read_csv(sample_schedule_path())
+    csv_tasks = load_schedule_file("sample_project.csv", baseline_schedule_path().read_bytes())
+    frame = pd.read_csv(baseline_schedule_path())
     buffer = BytesIO()
     frame.to_excel(buffer, index=False)
     xlsx_tasks = load_schedule_file("sample_project.xlsx", buffer.getvalue())
@@ -73,7 +73,7 @@ def test_malformed_schedule_file_is_rejected():
 def test_power_bi_scenario_is_seven_working_days_longer():
     """Inserting the Power BI tasks before testing lengthens the project by seven working days."""
 
-    baseline = load_schedule_file("sample_project.csv", sample_schedule_path().read_bytes())
+    baseline = load_schedule_file("sample_project.csv", baseline_schedule_path().read_bytes())
     original = calculate_schedule(baseline, "2026-11-02")
     proposed_tasks = _power_bi_tasks(baseline)
     assert baseline[4]["predecessors"] == ["T4"]
@@ -90,15 +90,15 @@ def test_scenario_keeps_the_database_baseline(repo):
 
     project_id = _project(repo)
     cr_id = _change(repo, project_id)
-    agent = CascadeGuardAgent(repo, demo=True)
-    baseline = agent.load_project_schedule("sample_project.csv", sample_schedule_path().read_bytes())
+    agent = CascadeGuardAgent(repo, llm=routed_llm(MitigationResult=mitigation_payload()))
+    baseline = agent.load_project_schedule("sample_project.csv", baseline_schedule_path().read_bytes())
     agent.save_baseline_schedule(project_id, baseline, "2026-11-02")
     before = repo.list_tasks(project_id)
     created = agent.create_scenario(
         project_id,
         cr_id,
         "Power BI scenario",
-        load_schedule_file(sample_change_path().name, sample_change_path().read_bytes()),
+        load_schedule_file(change_tasks_path().name, change_tasks_path().read_bytes()),
         {"T5": ["T4", "CR2"]},
     )
     report = agent.simulate_change(project_id, created["scenario_id"])
@@ -109,7 +109,7 @@ def test_scenario_keeps_the_database_baseline(repo):
     assert report["original_duration"] == 18
     assert report["proposed_duration"] == 25
     assert report["working_day_difference"] == 7
-    assert report["mitigation_source"] == "demo"
+    assert report["mitigation_source"] == "groq"
     assert "7 working days" in report["mitigation_summary"]
     assert "CR1" in report["newly_critical_tasks"]
     saved = repo.list_tasks(project_id)
@@ -121,8 +121,8 @@ def test_scenario_keeps_the_database_baseline(repo):
 def test_ancestor_and_descendant_queries():
     """Ancestor and descendant lookups follow the dependency graph in both directions."""
 
-    agent = CascadeGuardAgent(repository=None, demo=True)
-    tasks = load_schedule_file("sample_project.csv", sample_schedule_path().read_bytes())
+    agent = CascadeGuardAgent(repository=None)
+    tasks = load_schedule_file("sample_project.csv", baseline_schedule_path().read_bytes())
     assert agent.ancestors(tasks, "T4") == ["T1", "T2", "T3"]
     assert agent.descendants(tasks, "T4") == ["T5", "T6"]
     assert agent.ordered_tasks(tasks)[0] == "T1"
@@ -131,12 +131,12 @@ def test_ancestor_and_descendant_queries():
 def test_mitigation_sanitizer_removes_invented_savings():
     """A claimed day saving is removed. The calculated seven-day difference is kept."""
 
-    baseline = load_schedule_file("sample_project.csv", sample_schedule_path().read_bytes())
+    baseline = load_schedule_file("sample_project.csv", baseline_schedule_path().read_bytes())
     original = calculate_schedule(baseline, "2026-11-02")
     proposed = calculate_schedule(_power_bi_tasks(baseline), "2026-11-02")
     from agents.cascade_guard import CascadeGuardAgent
 
-    comparison = CascadeGuardAgent(repository=None, demo=True).compare_schedules(original, proposed)
+    comparison = CascadeGuardAgent(repository=None).compare_schedules(original, proposed)
     result = MitigationResult(
         summary="The calculated difference is 7 working days.",
         options=[

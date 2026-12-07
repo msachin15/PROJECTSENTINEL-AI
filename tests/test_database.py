@@ -18,7 +18,7 @@ def test_project_baseline_and_change_request_round_trip(repo):
         "abc",
         [{"page_number": 1, "text": "Migrate libraries"}],
         {"project_name": "SharePoint Online Migration", "included_deliverables": []},
-        "demo",
+        "groq",
     )
     repo.save_verified_scope(baseline_id, {"project_name": "SharePoint Online Migration"}, approve=True)
     approved = repo.get_approved_baseline(project_id)
@@ -30,7 +30,7 @@ def test_project_baseline_and_change_request_round_trip(repo):
         "Dashboard",
         "Power BI",
         "OUT_OF_SCOPE",
-        {"source": "demo"},
+        {"source": "groq"},
         "",
         "DRAFT",
     )

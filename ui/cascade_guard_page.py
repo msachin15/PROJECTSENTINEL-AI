@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from services.change_task_suggestions import suggested_tasks_for_change
+from services.change_task_suggestions import suggested_predecessor_overrides, suggested_tasks_for_change
 from services.charts import dependency_figure, duration_figure, gantt_figure
 from services.report_generator import impact_workbook
 from ui.common import (
@@ -62,7 +62,20 @@ def render() -> None:
     with st.expander(f"Baseline tasks · {project['project_id']} — {project['project_name']}", expanded=True):
         st.dataframe(_baseline_table(baseline), use_container_width=True, hide_index=True)
 
-    panel_start("Predecessor edits", "These edits apply only to the scenario. The saved baseline is not changed.")
+    # Suggestions and the matching predecessor edits must be set before those widgets are drawn.
+    proposed_state_key = _proposed_key(project["project_id"])
+    selected_cr_key = f"proposed-cr-{project['project_id']}"
+    if (
+        proposed_state_key not in st.session_state
+        or st.session_state.get(selected_cr_key) != selected["cr_id"]
+    ):
+        _apply_suggestions(project, selected, baseline)
+
+    panel_start(
+        "Predecessor edits",
+        "These edits apply only to the scenario; the saved baseline is not changed. "
+        "By default the acceptance-testing task waits for the new work. Clear that entry if the work can run in parallel.",
+    )
     _ensure_predecessors(project["project_id"], baseline)
     overrides = {}
     for task in baseline:
@@ -73,41 +86,18 @@ def render() -> None:
 
     panel_start(
         "Proposed tasks",
-        "Suggestions come from the selected Change Request. Contoso Power BI tasks appear only for that demo request.",
+        "Suggested from the selected Change Request, sized small, medium, or large. "
+        "Durations are editable starting points, not estimates: set them from your own plan before simulating.",
     )
-    proposed_state_key = _proposed_key(project["project_id"])
-    selected_cr_key = f"proposed-cr-{project['project_id']}"
-    # When the project or Change Request changes, refresh suggestions for that CR.
-    if (
-        proposed_state_key not in st.session_state
-        or st.session_state.get(selected_cr_key) != selected["cr_id"]
-    ):
-        auto_loaded = suggested_tasks_for_change(project["project_id"], selected, baseline)
-        st.session_state[proposed_state_key] = auto_loaded
-        st.session_state[selected_cr_key] = selected["cr_id"]
-        st.session_state["proposed_nonce"] = st.session_state.get("proposed_nonce", 0) + 1
-    if st.button("Load suggested activities for this change", use_container_width=True):
-        loaded = suggested_tasks_for_change(project["project_id"], selected, baseline)
-        if not loaded:
-            st.warning(
-                "No suggested tasks were found on this Change Request. "
-                "Add rows in the table below, or save a Change Request that includes proposed task names."
-            )
-        else:
-            st.session_state[proposed_state_key] = loaded
-            st.session_state[selected_cr_key] = selected["cr_id"]
-            st.session_state["proposed_nonce"] = st.session_state.get("proposed_nonce", 0) + 1
-            st.success(f"Loaded {len(loaded)} suggested task(s) for {selected['cr_id']}.")
-    # Keep Contoso predecessor helper only when this change looks like the Power BI sample.
-    analysis = selected.get("analysis") or {}
-    proposed_names = [str(name).casefold() for name in (analysis.get("proposed_task_names") or [])]
-    power_bi_demo = any("power bi" in name for name in proposed_names) or "power bi" in selected.get(
-        "request_description", ""
-    ).casefold()
-    if power_bi_demo and st.button("Set T5 predecessors to T4, CR2 for the demonstration", use_container_width=True):
-        key = _pred_key(project["project_id"], "T5")
-        if key in st.session_state:
-            st.session_state[key] = "T4, CR2"
+    st.button(
+        "Reset to suggested activities for this change",
+        use_container_width=True,
+        on_click=_reload_suggestions,
+        args=(project, selected, baseline),
+    )
+    notice = st.session_state.pop("suggestion_notice", None)
+    if notice:
+        (st.warning if notice[0] == "warning" else st.success)(notice[1])
     proposed_frame = st.data_editor(
         _proposed_frame(project["project_id"]),
         num_rows="dynamic",
@@ -204,6 +194,41 @@ def _show_report(project: dict, change: dict, report: dict) -> None:
                 use_container_width=True,
             )
     panel_end()
+
+
+def _apply_suggestions(project: dict, change: dict, baseline: list[dict]) -> int:
+    """Load suggested tasks for this Change Request and reset the predecessor boxes to match.
+
+    Call this before the predecessor widgets are drawn, or from a button callback, so Streamlit
+    accepts the new widget values. Returns how many tasks were suggested.
+    """
+
+    project_id = project["project_id"]
+    loaded = suggested_tasks_for_change(project_id, change, baseline)
+    st.session_state[_proposed_key(project_id)] = loaded
+    st.session_state[f"proposed-cr-{project_id}"] = change["cr_id"]
+    st.session_state["proposed_nonce"] = st.session_state.get("proposed_nonce", 0) + 1
+    wiring = suggested_predecessor_overrides(baseline, loaded)
+    for task in baseline:
+        predecessors = wiring.get(task["task_id"], task.get("predecessors", []))
+        st.session_state[_pred_key(project_id, task["task_id"])] = ", ".join(predecessors)
+    return len(loaded)
+
+
+def _reload_suggestions(project: dict, change: dict, baseline: list[dict]) -> None:
+    """Button callback: reset the scenario to the suggested activities and leave a message for the next run."""
+
+    count = _apply_suggestions(project, change, baseline)
+    if count:
+        st.session_state["suggestion_notice"] = (
+            "success",
+            f"Loaded {count} suggested task(s) for {change['cr_id']} and reset the predecessor edits.",
+        )
+    else:
+        st.session_state["suggestion_notice"] = (
+            "warning",
+            "No suggested tasks were found on this Change Request. Add rows in the table below.",
+        )
 
 
 def _ensure_predecessors(project_id: str, baseline: list[dict]) -> None:
